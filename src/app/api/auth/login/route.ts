@@ -6,6 +6,7 @@ import { getDb } from '@/lib/db';
 import { verifyPassword } from '@/lib/auth/password';
 import { createSession } from '@/lib/auth/session';
 import { rateLimit } from '@/lib/rate-limit';
+import { verifyCsrfToken } from '@/lib/csrf';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +25,11 @@ function clientIp(req: NextRequest): string {
 }
 
 export async function POST(req: NextRequest) {
+  // CSRF-защита.
+  if (!(await verifyCsrfToken(req.headers))) {
+    return NextResponse.json({ error: 'CSRF-токен неверен' }, { status: 403 });
+  }
+
   // Защита от брутфорса: не более 10 попыток входа за 5 минут с одного IP.
   if (!rateLimit(`login:${clientIp(req)}`, 10, 5 * 60 * 1000)) {
     return NextResponse.json({ error: 'Слишком много попыток. Попробуйте позже.' }, { status: 429 });

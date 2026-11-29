@@ -8,6 +8,7 @@ import { findTariff, DEFAULT_TARIFF_ID } from '@/lib/payments/tariffs';
 import { getProvider, isProviderAvailable } from '@/lib/payments/providers';
 import { activateProSubscription } from '@/lib/payments/activate';
 import { rateLimit } from '@/lib/rate-limit';
+import { verifyCsrfToken } from '@/lib/csrf';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +18,10 @@ const schema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  if (!(await verifyCsrfToken(req.headers))) {
+    return NextResponse.json({ error: 'CSRF-токен неверен' }, { status: 403 });
+  }
+
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'Не авторизован' }, { status: 401 });
 

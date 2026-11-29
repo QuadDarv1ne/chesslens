@@ -262,8 +262,8 @@ export function AnalysisBoard() {
                 allowDrawingArrows: true,
                 arrows,
                 squareStyles: squareStyles,
-                darkSquareStyle: { backgroundColor: 'var(--board-dark)' },
-                lightSquareStyle: { backgroundColor: 'var(--board-light)' },
+                darkSquareStyle: DARK_SQUARE_STYLE,
+                lightSquareStyle: LIGHT_SQUARE_STYLE,
                 onPieceDrop: handlePieceDrop,
                 onSquareClick: handleSquareClick,
                 onPieceClick: ({ square }: PieceHandlerArgs) => {

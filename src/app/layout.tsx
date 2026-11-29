@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "next-themes";
+import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 
 const inter = Inter({
   variable: "--font-geist-sans",
@@ -58,6 +59,7 @@ export default function RootLayout({
         >
           {children}
           <Toaster position="bottom-right" richColors />
+          <ServiceWorkerRegister />
         </ThemeProvider>
       </body>
     </html>

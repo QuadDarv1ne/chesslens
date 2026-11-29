@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { TARIFFS } from '@/lib/payments/tariffs';
 import { useUserState } from '@/components/auth/user-menu';
+import { csrfFetch } from '@/lib/csrf-client';
 
 interface ProviderOption {
   id: string;
@@ -51,7 +52,7 @@ export default function PricingPage() {
     setError('');
     setSuccess(null);
     try {
-      const res = await fetch('/api/payments/create', {
+      const res = await csrfFetch('/api/payments/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tariffId, provider }),

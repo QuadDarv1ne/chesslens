@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { User, LogOut, CreditCard, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { csrfFetch } from '@/lib/csrf-client';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -112,7 +113,7 @@ export function UserMenu() {
   }, [open, refresh]);
 
   const handleLogout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
+    await csrfFetch('/api/auth/logout', { method: 'POST' });
     // Сбрасываем кэш, чтобы шапка сразу показала "Войти", затем сверяемся с сервером.
     setCachedUser({ user: null, subscription: { plan: 'free', status: 'active', expiresAt: null }, loaded: true });
     refresh();
