@@ -4,6 +4,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useAnalysisStore } from '@/lib/store';
 import { evalToWin, formatEval } from '@/lib/chess/analysis';
+import { parseFenMeta } from '@/lib/chess/utils';
 
 const W = 600;
 const H = 130;
@@ -88,15 +89,7 @@ export function EvalGraph() {
   const markerEval = analyses[markerPly];
   const hasData = points.some((p) => p.defined);
 
-  // Номер и сторона хода — из FEN, чтобы корректно работать с FEN-задачами.
-  const startTurn: 'w' | 'b' = fens[0]?.split(' ')[1] === 'b' ? 'b' : 'w';
-  const startMoveNo = (() => {
-    const n = parseInt(fens[0]?.split(' ')[5] ?? '1', 10);
-    return Number.isFinite(n) && n > 0 ? n : 1;
-  })();
-  const isWhitePly = (p: number) => (startTurn === 'w' ? p % 2 === 1 : p % 2 === 0);
-  const moveNo = (p: number) =>
-    startMoveNo + (startTurn === 'w' ? Math.floor((p - 1) / 2) : Math.floor(p / 2));
+  const fenMeta = useMemo(() => parseFenMeta(fens), [fens]);
 
   return (
     <div className="rounded-xl border border-border bg-panel p-4">
@@ -106,8 +99,8 @@ export function EvalGraph() {
           <span className="text-xs text-muted-foreground">
             {markerPly > 0 && sans[markerPly - 1] ? (
               <span className="font-mono">
-                {moveNo(markerPly)}
-                {isWhitePly(markerPly) ? '.' : '...'} {sans[markerPly - 1]} ·{' '}
+              {fenMeta.moveNo(markerPly)}
+              {fenMeta.isWhitePly(markerPly) ? '.' : '...'} {sans[markerPly - 1]} ·{' '}
               </span>
             ) : null}
             <span className="font-semibold text-foreground">{formatEval(markerEval)}</span>

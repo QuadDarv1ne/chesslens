@@ -13,6 +13,7 @@ import {
   MoveMeta,
   PlyEval,
 } from '@/lib/chess/analysis';
+import { uciToSan } from '@/lib/chess/utils';
 
 export type EngineUiStatus = 'off' | 'loading' | 'ready' | 'analyzing';
 
@@ -327,10 +328,11 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
   },
 
   deepenCurrent: () => {
-    const { fens, currentPly, analyzing } = get();
+    const { fens, currentPly, analyzing, depth } = get();
     if (analyzing) return;
     const token = ++runToken;
     const targetPly = currentPly;
+    const deepenDepth = Math.min(depth + 4, 22);
     set({ analyzing: true, engineStatus: 'analyzing', progressTotal: 1, progressDone: 0 });
     (async () => {
       set({ engineStatus: 'loading' });
@@ -349,7 +351,7 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
         result = synth;
       } else {
         try {
-          const r = await engine.evalPosition(fens[targetPly], 18);
+          const r = await engine.evalPosition(fens[targetPly], deepenDepth);
           if (token !== runToken) return;
           result = {
             cp: r.cp,
@@ -411,20 +413,3 @@ function finishSummary(set: Setter, get: Getter): void {
   set({ summary });
 }
 
-/** Переводит PV из UCI в SAN (насколько получается). */
-function uciToSan(fen: string, pvUci: string[]): string[] {
-  if (!pvUci.length) return [];
-  const chess = new Chess(fen);
-  const out: string[] = [];
-  for (const uci of pvUci.slice(0, 6)) {
-    if (uci.length < 4) break;
-    try {
-      const mv = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.slice(4, 5) || undefined });
-      if (!mv) break;
-      out.push(mv.san);
-    } catch {
-      break;
-    }
-  }
-  return out;
-}

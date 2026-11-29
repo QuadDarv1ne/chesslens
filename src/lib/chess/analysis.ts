@@ -2,6 +2,7 @@
 // острота позиций и генерация словесных комментариев.
 import { Chess } from 'chess.js';
 import { findOpening, OpeningMatch } from './openings';
+import { PIECE_VALUE, parseFenMeta } from './utils';
 
 // ---------- Типы ----------
 
@@ -135,8 +136,6 @@ export function formatPawns(cpLoss: number | null): string {
 
 // ---------- Определение жертв ----------
 
-const PIECE_VALUE: Record<string, number> = { p: 100, n: 300, b: 320, r: 500, q: 900, k: 0 };
-
 /**
  * Грубая оценка того, сколько материала сможет "сожрать" соперник сразу после
  * хода (с учётом лучшего ответного взятия). Возвращает потерю в сантипешках.
@@ -245,8 +244,7 @@ export function buildMoveMeta({ fens, sans, analyses, ply, opening }: BuildMetaA
   const evalAfter = analyses[ply];
   if (!evalBefore || !evalAfter) return undefined;
   // Определяем сторону по FEN первой позиции — корректно и для начальной, и для FEN-задач.
-  const startTurn = fens[0]?.split(' ')[1] === 'b' ? 'b' : 'w';
-  const mover: 'w' | 'b' = (startTurn === 'w' ? (ply % 2 === 1 ? 'w' : 'b') : (ply % 2 === 1 ? 'b' : 'w'));
+  const mover: 'w' | 'b' = parseFenMeta(fens).isWhitePly(ply) ? 'w' : 'b';
   const sign = mover === 'w' ? 1 : -1;
 
   // Сколько легальных ходов было в позиции (для пометки "вынужденный").
@@ -364,8 +362,7 @@ export function computeSummary(args: {
 }): GameSummary {
   const { fens, sans, moveMeta, analyses, headers, opening } = args;
   // Сторона первого полухода: у FEN-задач партия может начинаться с хода чёрных.
-  const startTurn = fens[0]?.split(' ')[1] === 'b' ? 'b' : 'w';
-  const isWhitePly = (p: number) => (startTurn === 'w' ? p % 2 === 1 : p % 2 === 0);
+  const { isWhitePly } = parseFenMeta(fens);
 
   const countsW: Partial<Record<Classification, number>> = {};
   const countsB: Partial<Record<Classification, number>> = {};

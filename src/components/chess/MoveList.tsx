@@ -6,6 +6,7 @@ import { BookOpen } from 'lucide-react';
 import { useAnalysisStore } from '@/lib/store';
 import { Classification } from '@/lib/chess/analysis';
 import { useClassificationMeta } from '@/lib/theme';
+import { parseFenMeta } from '@/lib/chess/utils';
 
 function ClassBadge({ cls }: { cls: Classification }) {
   const metaMap = useClassificationMeta();
@@ -49,16 +50,8 @@ export function MoveList() {
     }
   }, [currentPly]);
 
-  // Группируем полуходы в строки по номеру хода — пересчитываем только при изменении партии.
-  // startTurn/startMoveNo вычисляются внутри, чтобы зависимости useMemo (sans, fens)
-  // совпадали с фактическими.
   const rows = useMemo(() => {
-    const startTurn: 'w' | 'b' = fens[0]?.split(' ')[1] === 'b' ? 'b' : 'w';
-    const parsedNo = parseInt(fens[0]?.split(' ')[5] ?? '1', 10);
-    const startMoveNo = Number.isFinite(parsedNo) && parsedNo > 0 ? parsedNo : 1;
-    const isWhitePly = (p: number) => (startTurn === 'w' ? p % 2 === 1 : p % 2 === 0);
-    const moveNo = (p: number) =>
-      startMoveNo + (startTurn === 'w' ? Math.floor((p - 1) / 2) : Math.floor(p / 2));
+    const { isWhitePly, moveNo } = parseFenMeta(fens);
 
     const rowMap = new Map<number, { no: number; whitePly?: number; blackPly?: number }>();
     for (let p = 1; p <= sans.length; p++) {

@@ -17,25 +17,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { useAnalysisStore } from '@/lib/store';
 import { evalToWin, formatEval } from '@/lib/chess/analysis';
+import { materialDiff } from '@/lib/chess/utils';
 import { toast } from 'sonner';
-
-const PIECE_VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
-
-function materialDiff(fen: string): number {
-  try {
-    const board = new Chess(fen).board();
-    let diff = 0;
-    for (const row of board) {
-      for (const sq of row) {
-        if (!sq) continue;
-        diff += (sq.color === 'w' ? 1 : -1) * (PIECE_VALUE[sq.type] ?? 0);
-      }
-    }
-    return diff;
-  } catch {
-    return 0;
-  }
-}
 
 function PlayerStrip({
   color,
@@ -68,7 +51,7 @@ function PlayerStrip({
         ) : null}
       </div>
       {material > 0 ? (
-        <span className="shrink-0 text-xs font-semibold text-muted-foreground">+{material}</span>
+        <span className="shrink-0 text-xs font-semibold text-muted-foreground">+{Math.round(material / 100)}</span>
       ) : null}
     </div>
   );
