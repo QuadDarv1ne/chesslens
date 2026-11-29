@@ -21,9 +21,20 @@ export const metadata: Metadata = {
   alternates: { canonical: '/' },
   manifest: '/manifest.json',
   icons: {
-    icon: '/icon.svg',
-    shortcut: '/icon.svg',
-    apple: '/icon.svg',
+    icon: [
+      { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    shortcut: '/icon-192.png',
+    apple: '/icon-192.png',
+  },
+  // iOS Safari: поддержка standalone-PWA (скрывает браузерную панель, добавляет на домашний экран).
+  formatDetection: { telephone: false },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'ChessLens',
   },
   openGraph: {
     title: "ChessLens — анализ шахматных партий",
@@ -32,6 +43,7 @@ export const metadata: Metadata = {
     url: '/',
     siteName: "ChessLens",
     locale: "ru_RU",
+    images: [{ url: '/icon-512.png', width: 512, height: 512, alt: 'ChessLens' }],
   },
 };
 
@@ -40,6 +52,9 @@ export const viewport: Viewport = {
     { media: "(prefers-color-scheme: dark)", color: "#0b0d11" },
     { media: "(prefers-color-scheme: light)", color: "#fafafa" },
   ],
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({
