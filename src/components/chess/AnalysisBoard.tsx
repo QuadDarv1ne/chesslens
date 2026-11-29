@@ -66,7 +66,6 @@ export function AnalysisBoard() {
   const sansCount = useAnalysisStore((s) => s.sans.length);
   const currentPly = useAnalysisStore((s) => s.currentPly);
   const orientation = useAnalysisStore((s) => s.orientation);
-  const goTo = useAnalysisStore((s) => s.goTo);
   const step = useAnalysisStore((s) => s.step);
   const goToStart = useAnalysisStore((s) => s.goToStart);
   const goToEnd = useAnalysisStore((s) => s.goToEnd);

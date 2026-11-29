@@ -4,7 +4,6 @@
 
 import type { PaymentIntent, PaymentProvider, PaymentConfirmPayload } from './base';
 import type { Tariff } from '../tariffs';
-import { randomUUID } from 'crypto';
 import { MockProvider } from './mock';
 
 // Для продакшена: проксируем к Т-Банк или ЮKassa с параметром sbp.
@@ -14,8 +13,6 @@ export class SbpProvider implements PaymentProvider {
   readonly name: PaymentProvider['name'] = 'sbp';
 
   async createIntent(tariff: Tariff, description: string, metadata?: Record<string, string>): Promise<PaymentIntent> {
-    const id = `sbp_${randomUUID()}`;
-
     // Если включён production-режим — используем Т-Банк с флагом sbp.
     if (process.env.TBANK_TOKEN) {
       const { TBankProvider } = await import('./tbank');

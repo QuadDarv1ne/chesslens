@@ -10,7 +10,7 @@ import { randomUUID } from 'crypto';
 export class MockProvider implements PaymentProvider {
   readonly name: PaymentProvider['name'] = 'mock';
 
-  async createIntent(tariff: Tariff, description: string, _metadata?: Record<string, string>): Promise<PaymentIntent> {
+  async createIntent(_tariff: Tariff, _description: string, _metadata?: Record<string, string>): Promise<PaymentIntent> {
     const id = `mock_${randomUUID()}`;
     return {
       id,

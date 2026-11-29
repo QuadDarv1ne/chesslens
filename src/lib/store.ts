@@ -220,7 +220,7 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
   setDepth: (d) => set({ depth: d }),
 
   startAnalysis: (depthOverride, fromPly = 0) => {
-    const { fens, analyses, depth, analyzing } = get();
+    const { fens, depth } = get();
     const useDepth = depthOverride ?? depth;
     let startFrom = fromPly;
     if (depthOverride !== undefined && depthOverride !== depth) {
