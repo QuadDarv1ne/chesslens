@@ -32,30 +32,29 @@ export async function csrfFetch(
   input: RequestInfo,
   init: RequestInit = {}
 ): Promise<Response> {
-  let headers = new Headers(init.headers);
-  const token = await getToken();
-  if (token) {
-    headers.set('X-CSRF-Token', token);
-  }
-  const initWithHeaders: RequestInit = {
-    ...init,
-    headers,
-    credentials: 'include', // важно: cookie отправляется автоматически при same-origin
+  const buildHeaders = (token: string | null): Headers => {
+    const headers = new Headers(init.headers);
+    if (token) headers.set('X-CSRF-Token', token);
+    return headers;
   };
-  const response = await fetch(input, initWithHeaders);
 
-  // Если получили 403 — возможно, токен устарел. Обновляем и повторяем запрос 1 раз.
+  const doFetch = (token: string | null) =>
+    fetch(input, {
+      ...init,
+      headers: buildHeaders(token),
+      // cookie отправляется автоматически при same-origin запросах
+      credentials: 'include',
+    });
+
+  const response = await doFetch(await getToken());
+
+  // Если получили 403 — возможно, токен устарел (истёк или сервер перезапустился).
+  // Сбрасываем кэш, получаем свежий токен и повторяем запрос ровно один раз.
   if (response.status === 403) {
-    cachedToken = null; // сбрасываем кэш
-    const newToken = await getToken();
-    if (newToken) {
-      const headers2 = new Headers(init.headers ?? {});
-      headers2.set('X-CSRF-Token', newToken);
-      const response2 = await fetch(input, {
-        ...initWithHeaders,
-        headers: headers2,
-      });
-      return response2;
+    cachedToken = null;
+    const fresh = await getToken();
+    if (fresh) {
+      return doFetch(fresh);
     }
   }
   return response;
