@@ -18,6 +18,12 @@ export const metadata: Metadata = {
     "Разбор шахматных партий словами: Stockfish 19 в браузере, классификация ходов от бриллианта до зевка, график оценки, точность игроков и острота позиций. Импорт PGN, партий с lichess и chess.com. Светлая, тёмная, синяя, изумрудная и сепия-темы.",
   keywords: ["шахматы", "анализ партии", "Stockfish", "PGN", "lichess", "chess.com", "разбор ходов", "темы оформления"],
   alternates: { canonical: '/' },
+  manifest: '/manifest.json',
+  icons: {
+    icon: '/icon.svg',
+    shortcut: '/icon.svg',
+    apple: '/icon.svg',
+  },
   openGraph: {
     title: "ChessLens — анализ шахматных партий",
     description: "Движок в браузере, значки ходов, график оценки, точность игроков, пять тем оформления.",

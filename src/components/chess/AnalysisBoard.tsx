@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
 import { Chessboard } from 'react-chessboard';
-import type { PieceDropHandlerArgs, PieceHandlerArgs } from 'react-chessboard';
+import type { PieceDropHandlerArgs, PieceHandlerArgs, SquareHandlerArgs } from 'react-chessboard';
 import {
   ChevronFirst,
   ChevronLeft,
@@ -19,6 +19,9 @@ import { useAnalysisStore } from '@/lib/store';
 import { evalToWin, formatEval } from '@/lib/chess/analysis';
 import { materialDiff } from '@/lib/chess/utils';
 import { toast } from 'sonner';
+
+const DARK_SQUARE_STYLE = { backgroundColor: 'var(--board-dark)' };
+const LIGHT_SQUARE_STYLE = { backgroundColor: 'var(--board-light)' };
 
 function PlayerStrip({
   color,
@@ -146,8 +149,9 @@ export function AnalysisBoard() {
     return color === 'white' ? summary.white.accuracy : summary.black.accuracy;
   };
 
-  const topMaterial = topColor === 'white' ? materialDiff(fen) : -materialDiff(fen);
-  const bottomMaterial = bottomColor === 'white' ? materialDiff(fen) : -materialDiff(fen);
+  const whiteMaterial = materialDiff(fen);
+  const topMaterial = topColor === 'white' ? whiteMaterial : -whiteMaterial;
+  const bottomMaterial = -topMaterial;
 
   // Общая логика попытки хода (для перетаскивания и кликов).
   const tryMove = (sourceSquare: string, targetSquare: string): boolean => {
@@ -187,7 +191,7 @@ export function AnalysisBoard() {
   };
 
   // Клик по клетке: выбор фигуры и ход кликом (удобно на мобильных).
-  const handleSquareClick = ({ square }: { square: string }): void => {
+  const handleSquareClick = ({ square }: SquareHandlerArgs): void => {
     let probe: Chess;
     try {
       probe = new Chess(fen);
@@ -254,6 +258,7 @@ export function AnalysisBoard() {
                 position: fen,
                 boardOrientation: orientation,
                 animationDurationInMs: 180,
+                allowDragging: true,
                 allowDrawingArrows: true,
                 arrows,
                 squareStyles: squareStyles,
@@ -262,7 +267,7 @@ export function AnalysisBoard() {
                 onPieceDrop: handlePieceDrop,
                 onSquareClick: handleSquareClick,
                 onPieceClick: ({ square }: PieceHandlerArgs) => {
-                  if (square) handleSquareClick({ square });
+                  if (square) handleSquareClick({ piece: null, square });
                 },
               }}
             />
