@@ -60,6 +60,21 @@ const TABLES = [
   )`,
   `CREATE INDEX IF NOT EXISTS "PaymentOrder_userId_idx" ON "PaymentOrder"("userId")`,
   `CREATE INDEX IF NOT EXISTS "PaymentOrder_externalId_idx" ON "PaymentOrder"("externalId")`,
+  `CREATE TABLE IF NOT EXISTS "Game" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "userId" TEXT NOT NULL,
+    "pgn" TEXT NOT NULL,
+    "white" TEXT NOT NULL DEFAULT '',
+    "black" TEXT NOT NULL DEFAULT '',
+    "result" TEXT NOT NULL DEFAULT '*',
+    "opening" TEXT,
+    "analysis" TEXT,
+    "analyzed" BOOLEAN NOT NULL DEFAULT false,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL,
+    CONSTRAINT "Game_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS "Game_userId_createdAt_idx" ON "Game"("userId", "createdAt")`,
 ];
 
 // Миграции для уже существующих баз: ALTER TABLE ADD COLUMN.

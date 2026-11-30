@@ -21,6 +21,7 @@ model User {
   sessions     Session[]
   orders       PaymentOrder[]
   subscription Subscription?
+  games        Game[]
 }
 
 // Сессия пользователя: в cookie хранится только токен, сам объект — в БД.
@@ -68,4 +69,24 @@ model PaymentOrder {
 
   @@index([userId])
   @@index([externalId])
+}
+
+// Сохранённая партия пользователя с результатом анализа.
+model Game {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pgn        String // исходная партия в PGN
+  // Метаданные из PGN-заголовков (для списка без разбора PGN).
+  white      String   @default("")
+  black      String   @default("")
+  result     String   @default("*")
+  opening    String? // название дебюта из анализа
+  // Полный результат анализа (PlyEval[], MoveMeta[], summary) в JSON.
+  analysis   String?
+  analyzed   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId, createdAt])
 }

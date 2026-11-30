@@ -2,10 +2,10 @@
 
 // ChessLens — анализ шахматных партий в браузере (Stockfish 19 WASM).
 import { useEffect, useRef, useState } from 'react';
-import { Crown, Upload } from 'lucide-react';
+import { Crown, Upload, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { UserMenu } from '@/components/auth/user-menu';
+import { UserMenu, useUserState } from '@/components/auth/user-menu';
 import { AnalysisBoard } from '@/components/chess/AnalysisBoard';
 import { MoveList } from '@/components/chess/MoveList';
 import { EvalGraph } from '@/components/chess/EvalGraph';
@@ -13,16 +13,32 @@ import { EnginePanel } from '@/components/chess/EnginePanel';
 import { SummaryPanel } from '@/components/chess/SummaryPanel';
 import { CommentCard } from '@/components/chess/CommentCard';
 import { ImportDialog } from '@/components/chess/ImportDialog';
-import { useAnalysisStore } from '@/lib/store';
+import { useAnalysisStore, serializeAnalysis } from '@/lib/store';
+import { saveGame } from '@/lib/games-client';
 import { SAMPLE_GAMES } from '@/lib/chess/samples';
 import { toast } from 'sonner';
 
+/** Метаданные для сохранения: имена игроков и результат из PGN-заголовков. */
+function buildGameMeta(store: {
+  headers: Record<string, string>;
+}): { white: string; black: string; result: string } {
+  const h = store.headers ?? {};
+  const fallback = (key: string, def: string) => (h[key] && h[key] !== '?' ? h[key] : def);
+  return {
+    white: fallback('White', 'Белые'),
+    black: fallback('Black', 'Чёрные'),
+    result: fallback('Result', '*'),
+  };
+}
+
 export default function Home() {
   const [importOpen, setImportOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const loadFromPgn = useAnalysisStore((s) => s.loadFromPgn);
   const error = useAnalysisStore((s) => s.error);
   const clearError = useAnalysisStore((s) => s.clearError);
   const sampleLoaded = useRef(false);
+  const { user } = useUserState();
 
   // Автозагрузка примера партии при первом открытии страницы.
   // Только если партия ещё не загружена: иначе возврат с другой страницы
@@ -35,6 +51,29 @@ export default function Home() {
       loadFromPgn(SAMPLE_GAMES[0].pgn);
     }
   }, [loadFromPgn]);
+
+  // Открытие сохранённой партии из кабинета: /?game=<id>.
+  useEffect(() => {
+    const gameId = new URLSearchParams(window.location.search).get('game');
+    if (!gameId) return;
+    let cancelled = false;
+    (async () => {
+      const { getGame } = await import('@/lib/games-client');
+      const game = await getGame(gameId);
+      if (cancelled) return;
+      if (game) {
+        useAnalysisStore.getState().loadSavedGame({ pgn: game.pgn, analysis: game.analysis });
+        toast.success('Партия загружена из личного кабинета');
+      } else {
+        toast.error('Не удалось загрузить сохранённую партию');
+      }
+      // Убираем параметр из URL, чтобы F5 не перезагружал партию поверх ручных ходов.
+      window.history.replaceState(null, '', '/');
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Ошибки хранилища -> тосты.
   useEffect(() => {
@@ -75,6 +114,42 @@ export default function Home() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Сохранение текущей партии с анализом в личный кабинет.
+  const handleSave = async () => {
+    const store = useAnalysisStore.getState();
+    if (store.sans.length === 0) {
+      toast.error('Нет партии для сохранения — загрузите PGN или сыграйте ходы');
+      return;
+    }
+    if (!store.sourcePgn) {
+      toast.error('Сохранить можно партию, загруженную из PGN (после ручных ходов PGN устарел)');
+      return;
+    }
+    setSaving(true);
+    try {
+      const analysis = serializeAnalysis(store);
+      const meta = buildGameMeta(store);
+      const id = await saveGame({
+        pgn: store.sourcePgn,
+        white: meta.white,
+        black: meta.black,
+        result: meta.result,
+        opening: store.opening,
+        analysis,
+        analyzed: !!analysis,
+      });
+      if (id) {
+        toast.success('Партия сохранена в личном кабинете');
+      } else {
+        toast.error('Не удалось сохранить партию. Войдите в аккаунт и попробуйте ещё раз.');
+      }
+    } catch {
+      toast.error('Не удалось сохранить партию');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       {/* Шапка */}
@@ -95,6 +170,18 @@ export default function Home() {
           <div className="flex items-center gap-1.5">
             <ThemeToggle />
             <UserMenu />
+            {user && (
+              <Button
+                variant="outline"
+                className="h-9 gap-1.5"
+                onClick={handleSave}
+                disabled={saving}
+                title="Сохранить партию с анализом в личный кабинет"
+              >
+                <Save className={`h-4 w-4 ${saving ? 'animate-pulse' : ''}`} />
+                <span className="hidden sm:inline">Сохранить</span>
+              </Button>
+            )}
             <Button className="h-9 bg-emerald-600 text-white hover:bg-emerald-500" onClick={() => setImportOpen(true)}>
               <Upload className="mr-1.5 h-4 w-4" />
               Загрузить партию

@@ -30,6 +30,10 @@ interface AnalysisStore {
   analyses: (PlyEval | undefined)[];
   moveMeta: (MoveMeta | undefined)[];
   summary: GameSummary | null;
+  /** true, когда текущая партия была загружена из «Моих партий» с восстановленным анализом. */
+  analyzed: boolean;
+  /** PGN текущей партии (если загружена из PGN/FEN — null для FEN-задач). */
+  sourcePgn: string | null;
 
   // UI-состояние
   currentPly: number; // 0 — начальная позиция, fens.length - 1 — последняя
@@ -43,6 +47,7 @@ interface AnalysisStore {
 
   // Действия
   loadFromPgn: (pgn: string) => boolean;
+  loadSavedGame: (game: { pgn: string; analysis: string | null }) => boolean;
   loadFen: (fen: string) => boolean;
   goTo: (ply: number) => void;
   goToStart: () => void;
@@ -75,6 +80,8 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
   analyses: [],
   moveMeta: [],
   summary: null,
+  analyzed: false,
+  sourcePgn: null,
   currentPly: 0,
   orientation: 'white',
   engineStatus: 'off',
@@ -114,12 +121,45 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
       analyses: new Array(fens.length),
       moveMeta: new Array(sans.length),
       summary: null,
+      analyzed: false,
+      sourcePgn: pgn.trim(),
       currentPly: 0,
       analyzing: false,
       progressDone: 0,
       progressTotal: 0,
       error: null,
     });
+    get().startAnalysis();
+    return true;
+  },
+
+  // Загрузка сохранённой партии: PGN + сохранённый анализ (мгновенный просмотр
+  // без повторного прогона движка). Если анализа нет — анализируем как обычно.
+  loadSavedGame: (game) => {
+    if (!loadFromPgnSilent(get, set, game.pgn)) return false;
+    const { fens, sans } = get();
+    if (game.analysis) {
+      try {
+        const saved = JSON.parse(game.analysis) as {
+          analyses?: (PlyEval | null)[];
+          moveMeta?: (MoveMeta | null)[];
+          summary?: GameSummary | null;
+        };
+        // Восстанавливаем только то, что совпадает по длине с этой партией.
+        const analyses = Array.isArray(saved.analyses) && saved.analyses.length === fens.length
+          ? saved.analyses.map((a) => a ?? undefined)
+          : new Array(fens.length).fill(undefined);
+        const moveMeta = Array.isArray(saved.moveMeta) && saved.moveMeta.length === sans.length
+          ? saved.moveMeta.map((m) => m ?? undefined)
+          : new Array(sans.length).fill(undefined);
+        const complete = analyses.every((a) => !!a);
+        set({ analyses, moveMeta, summary: saved.summary ?? null, analyzed: true });
+        if (!complete) get().startAnalysis();
+        return true;
+      } catch {
+        // Битый JSON — анализируем заново.
+      }
+    }
     get().startAnalysis();
     return true;
   },
@@ -142,6 +182,8 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
       analyses: [undefined],
       moveMeta: [],
       summary: null,
+      analyzed: false,
+      sourcePgn: null,
       currentPly: 0,
       analyzing: false,
       progressDone: 0,
@@ -206,6 +248,8 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
       moveMeta: newMeta,
       headers,
       ...openingMeta,
+      // Партия изменена вручную — сохранённый PGN больше не соответствует.
+      sourcePgn: null,
       currentPly: newFens.length - 1,
       summary: null,
       analyzing: false,
@@ -411,5 +455,77 @@ function finishSummary(set: Setter, get: Getter): void {
     opening: opening ? { name: opening, prefixLen: openingPrefixLen } : null,
   });
   set({ summary });
+}
+
+/**
+ * Разбирает PGN и заполняет состояние партии без автозапуска анализа
+ * (используется при загрузке сохранённой партии).
+ */
+function loadFromPgnSilent(
+  get: Getter,
+  set: Setter,
+  pgn: string,
+): boolean {
+  let chess: Chess;
+  try {
+    chess = new Chess();
+    chess.loadPgn(pgn.trim());
+  } catch (e) {
+    set({ error: e instanceof Error ? e.message.replace(/^Invalid /, 'Ошибка PGN: ') : 'Не удалось разобрать PGN' });
+    return false;
+  }
+  const history = chess.history({ verbose: true });
+  if (history.length === 0) {
+    set({ error: 'В PGN нет ходов' });
+    return false;
+  }
+  const startFen = history[0].before;
+  const fens = [startFen, ...history.map((h) => h.after)];
+  const sans = history.map((h) => h.san);
+  const fromTos = history.map((h) => ({ from: h.from, to: h.to }));
+  const openingMeta = computeOpeningMeta(sans);
+  const headers = chess.getHeaders();
+  runToken++;
+  set({
+    fens,
+    sans,
+    fromTos,
+    headers,
+    ...openingMeta,
+    analyses: new Array(fens.length),
+    moveMeta: new Array(sans.length),
+    summary: null,
+    analyzed: false,
+    sourcePgn: pgn.trim(),
+    currentPly: 0,
+    analyzing: false,
+    progressDone: 0,
+    progressTotal: 0,
+    error: null,
+  });
+  return true;
+}
+
+/** Формат сохраняемого анализа. Массивы той же длины, что fens/sans; пропуски — null. */
+export interface SerializedAnalysis {
+  analyses: (PlyEval | null)[];
+  moveMeta: (MoveMeta | null)[];
+  summary: GameSummary | null;
+  opening: string | null;
+}
+
+/**
+ * Сериализует текущий результат анализа в JSON-строку для БД.
+ * Возвращает null, если анализировать ещё нечего.
+ */
+export function serializeAnalysis(state: AnalysisStore): string | null {
+  if (state.analyses.length === 0 || state.analyses.every((a) => !a)) return null;
+  const data: SerializedAnalysis = {
+    analyses: state.analyses.map((a) => a ?? null),
+    moveMeta: state.moveMeta.map((m) => m ?? null),
+    summary: state.summary,
+    opening: state.opening,
+  };
+  return JSON.stringify(data);
 }
 

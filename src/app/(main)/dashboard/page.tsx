@@ -3,12 +3,14 @@
 // Личный кабинет.
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CreditCard, CheckCircle, XCircle, Loader2, ArrowLeft, RefreshCw } from 'lucide-react';
+import { CreditCard, CheckCircle, XCircle, Loader2, ArrowLeft, RefreshCw, Swords, Trash2, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { useUserState } from '@/components/auth/user-menu';
 import { TARIFFS } from '@/lib/payments/tariffs';
+import { listGames, deleteGame, GameListItem } from '@/lib/games-client';
+import { toast } from 'sonner';
 
 interface Order {
   id: string;
@@ -32,10 +34,51 @@ export default function DashboardPage() {
   const { user, subscription, loaded, refresh } = useUserState();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
-  const [paymentStatus, setPaymentStatus] = useState<'processing' | 'success' | null>(null);
+  // Статус возврата с оплаты читаем один раз при монтировании (ленивый
+  // инициализатор — без setState в эффекте).
+  const [paymentStatus, setPaymentStatus] = useState<'processing' | 'success' | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const p = new URLSearchParams(window.location.search).get('payment');
+    return p ? (p === 'success' ? 'success' : 'processing') : null;
+  });
+  const [games, setGames] = useState<GameListItem[]>([]);
+  const [gamesLoading, setGamesLoading] = useState(true);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const loadGames = useCallback(async () => {
+    try {
+      const list = await listGames(50);
+      // В промисе, не синхронно в теле эффекта (react-hooks/set-state-in-effect).
+      setGames(list);
+    } catch {
+      // ignore
+    } finally {
+      setGamesLoading(false);
+    }
+  }, []);
+
+  const handleDeleteGame = useCallback(async (id: string) => {
+    setDeletingId(id);
+    try {
+      if (await deleteGame(id)) {
+        setGames((prev) => prev.filter((g) => g.id !== id));
+        toast.success('Партия удалена');
+      } else {
+        toast.error('Не удалось удалить партию');
+      }
+    } finally {
+      setDeletingId(null);
+    }
+  }, []);
+
+  const openGame = useCallback(
+    (id: string) => {
+      router.push(`/?game=${encodeURIComponent(id)}`);
+    },
+    [router],
+  );
 
   const loadOrders = useCallback(async () => {
-    setLoading(true);
     try {
       const ordersRes = await fetch('/api/payments/orders');
       if (ordersRes.ok) {
@@ -50,18 +93,37 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    loadOrders();
-  }, [loadOrders]);
+    let cancelled = false;
+    (async () => {
+      // Оба загрузчика сначала await (сеть), setState — уже не синхронно в эффекте.
+      await loadOrders();
+      if (cancelled) return;
+      await loadGames();
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadOrders, loadGames]);
 
   useEffect(() => {
-    // Читаем ?payment=... без useSearchParams (не требует Suspense boundary).
+    // Автоскрытие баннера статуса оплаты через 10 секунд.
+    if (!paymentStatus) return;
+    const clear = setTimeout(() => setPaymentStatus(null), 10000);
+    return () => clearTimeout(clear);
+  }, [paymentStatus]);
+
+  // При возврате с оплаты обновляем данные кабинета (после await — не синхронно).
+  useEffect(() => {
     const p = new URLSearchParams(window.location.search).get('payment');
     if (!p) return;
-    setPaymentStatus(p === 'success' ? 'success' : 'processing');
-    refresh();
-    loadOrders();
-    const t = setTimeout(() => setPaymentStatus(null), 10000);
-    return () => clearTimeout(t);
+    let cancelled = false;
+    (async () => {
+      await refresh();
+      if (!cancelled) await loadOrders();
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [refresh, loadOrders]);
 
   const isPro = subscription?.plan === 'pro' && subscription?.status === 'active';
@@ -241,6 +303,83 @@ export default function DashboardPage() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Мои партии */}
+        <Card className="md:col-span-2">
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle>Мои партии</CardTitle>
+              <CardDescription>Сохранённые анализы — откройте, чтобы продолжить разбор</CardDescription>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={loadGames}
+              title="Обновить"
+              disabled={gamesLoading}
+            >
+              <RefreshCw className={`h-4 w-4 ${gamesLoading ? 'animate-spin' : ''}`} />
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {gamesLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : games.length === 0 ? (
+              <div className="py-8 text-center text-sm text-muted-foreground">
+                У вас пока нет сохранённых партий
+                <Button className="ml-4" variant="link" onClick={() => router.push('/')}>
+                  Проанализировать партию
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {games.map((g) => (
+                  <div
+                    key={g.id}
+                    className="group flex items-center justify-between gap-3 rounded-lg border border-border bg-panel-soft px-3 py-2.5 transition-colors hover:border-emerald-600/50"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 text-sm">
+                        <Swords className="h-3.5 w-3.5 shrink-0 text-emerald-600 night:text-emerald-500" />
+                        <span className="truncate font-medium">
+                          {g.white || 'Белые'} <span className="text-muted-foreground">{g.result}</span> {g.black || 'Чёрные'}
+                        </span>
+                        {g.analyzed ? (
+                          <Badge variant="secondary" className="shrink-0 text-[10px]">анализ</Badge>
+                        ) : null}
+                      </div>
+                      <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                        {formatDate(g.createdAt)}
+                        {g.opening ? ` · ${g.opening}` : ''}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button variant="ghost" size="sm" onClick={() => openGame(g.id)} title="Открыть разбор">
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleDeleteGame(g.id)}
+                        disabled={deletingId === g.id}
+                        title="Удалить"
+                        className="text-destructive hover:text-destructive"
+                      >
+                        {deletingId === g.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </CardContent>

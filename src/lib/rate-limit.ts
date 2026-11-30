@@ -25,6 +25,9 @@ function sweep(now: number) {
  * @returns true, если запрос разрешён; false — превышен лимит.
  */
 export function rateLimit(key: string, limit: number, windowMs: number): boolean {
+  // Тестовый режим: e2e-тесты создают много регистраций подряд и упирались бы
+  // в лимиты. В production переменная не задаётся, лимиты работают как обычно.
+  if (process.env.E2E_NO_RATE_LIMIT === '1') return true;
   const now = Date.now();
   sweep(now);
   const b = buckets.get(key);

@@ -5,6 +5,7 @@
 ## Возможности
 
 - **Interactive-доска** — ходы мышью, перетаскивание фигур, переворот доски (`F`), навигация стрелками `←`/`→`, `Home`/`End`.
+- **Сохранение партий** — залогиненный пользователь может сохранить партию с анализом в свой аккаунт и вернуться к ней позже из личного кабинета («Мои партии»); повторное открытие восстанавливает анализ без повторного прогона движка.
 - **Темы оформления** — светлая, тёмная, синяя ночь, изумрудная, сепия + "системная" (следует за настройками ОС). Цвета доски, графика и значков ходов адаптируются под каждую тему; выбор сохраняется в браузере.
 - **Импорт партий** — PGN-текст, партии игрока с lichess.org и chess.com по нику, готовые примеры.
 - **Классификация ходов** — от бриллианта и лучшего хода до зевка, с уникальными словесными комментариями к каждому ходу.
@@ -21,8 +22,9 @@
 - **Tailwind CSS 4** + shadcn/ui
 - **chess.js** — правила, генерация ходов; **react-chessboard** — доска
 - **Stockfish 19** в WebAssembly (`public/engine/`) — работает в браузере
-- **Prisma + SQLite** — аккаунты, сессии, подписки и платежи
+- **Prisma + SQLite** — аккаунты, сессии, подписки, платежи и сохранённые партии
 - **bcryptjs** — хеширование паролей
+- **Playwright** — e2e-тесты критичных сценариев
 - **Bun** — локальная разработка и сборка Docker-образа
 
 ## Аккаунты и оплата
@@ -44,8 +46,8 @@
 
 ```bash
 bun install
-bun run db:push   # применить схему Prisma к SQLite
-bun run dev       # http://localhost:3000
+bun run db:deploy   # применить миграции Prisma к SQLite (migrate deploy)
+bun run dev         # http://localhost:3000
 ```
 
 Продакшен-сборка:
@@ -57,13 +59,27 @@ bun run start              # node scripts/start.js (NODE_ENV=production)
 node .next/standalone/server.js
 ```
 
-Проверка данных (дебютный словарь и примеры партий) и линтер:
+Проверка данных (дебютный словарь и примеры партий), линтер и тесты:
 
 ```bash
 bun run validate:chess
 bun run lint
 bun run test               # тесты классификации ходов
+bun run test:e2e           # e2e-тесты Playwright (dev-сервер на порту 3100)
 ```
+
+E2E-тесты используют изолированную SQLite-базу (`db/e2e-test.db`) и отключённые rate-лимиты — на продовую базу они не влияют. Первый прогон медленнее: Next.js компилирует страницы «на лету».
+
+### Миграции базы данных
+
+Схема Prisma применяется миграциями (`prisma migrate deploy`), а не `db push` — изменения схемы воспроизводимы и безопасны для существующих данных:
+
+```bash
+npm run db:deploy   # применить неприменённые миграции
+npm run db:status   # статус миграций
+```
+
+Новая миграция создаётся локально командой `npx prisma migrate dev --name <описание>` (нужен доступ к БД); в Docker и на платформах деплоя применяется только `migrate deploy` — он никогда не сбрасывает данные.
 
 > `build` использует `node scripts/copy-standalone.js` — работает на Windows/macOS/Linux без `cp`.
 
@@ -79,6 +95,16 @@ bun run test               # тесты классификации ходов
 
 Для всех платформ действует healthcheck `GET /api/health`.
 
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) на каждый push и PR в `main`:
+
+1. **lint-test** — `lint`, юнит-тесты и `validate:chess`;
+2. **build** — production-сборка Next.js;
+3. **e2e** — прогон Playwright-тестов с тестовой базой.
+
+Деплой на Fly.io (`.github/workflows/fly-deploy.yml`) запускается только после успешного CI (`workflow_run`).
+
 ## Структура проекта
 
 ```
@@ -93,6 +119,7 @@ src/
       pricing/page.tsx        # тарифы и оплата
     api/
       auth/                   # register, login, logout, me
+      games/                  # список, сохранение и удаление партий с анализом
       payments/
         create/route.ts       # создание платежа
         orders/route.ts       # история платежей
@@ -111,6 +138,9 @@ src/
     payments/                 # тарифы, провайдеры (ЮKassa, Т-Банк, СБП, mock)
     chess/                    # разбор PGN, классификация ходов, дебюты
     engine/                   # обёртка над Stockfish WASM (Web Worker)
+    games-client.ts           # клиент API сохранённых партий
     store.ts                  # zustand-хранилище анализа
+e2e/                          # e2e-тесты Playwright
+prisma/                       # схема и миграции (migrate deploy)
 public/engine/                # stockfish.js + stockfish.wasm
 ```
