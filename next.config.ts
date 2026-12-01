@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  output: "standalone",
+  // standalone — для VM-деплоя (Fly.io и пр.). На Netlify сборку ведёт
+  // OpenNext adapter: standalone ему не нужен, отключаем по env платформы.
+  output: process.env.NETLIFY || process.env.NETLIFY_DEV ? undefined : "standalone",
   // sharp — необязательная нативная зависимость Next.js для next/image.
   // Проект не использует next/image, а копирование нативного бинарника
   // в standalone-сборку падает на Windows. Исключаем его из трейсинга.

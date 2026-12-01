@@ -97,6 +97,14 @@ npm run db:turso:migrate   # применить миграции к Turso (ес�
 
 Код слоя данных универсален (`src/lib/db.ts`): есть `TURSO_DATABASE_URL` → Turso через driver adapter `@prisma/adapter-libsql`; нет → обычный SQLite-файл.
 
+### Netlify (серверлесс, ветка `netlify`)
+
+Как и Vercel, использует Turso для БД (шаги 1–3 из раздела выше те же). Отличия:
+
+1. В репозитории есть `netlify.toml` — build-команда и NODE_VERSION уже заданы, Next.js распознаётся автоматически (OpenNext adapter входит в платформу, пиновать ничего не нужно).
+2. Переменные окружения: Site settings → Environment variables → те же `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `NEXT_PUBLIC_BASE_URL`, `PAYMENT_WEBHOOK_SECRET`.
+3. `netlify deploy --prod` или подключите репозиторий в дашборде, ветка `netlify`.
+
 ### VM-платформы (Fly.io, Railway, Render)
 
 Сервис готов к деплою на три платформы — подробные пошаговые инструкции в [DEPLOY.md](DEPLOY.md):

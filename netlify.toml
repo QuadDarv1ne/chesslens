@@ -1,0 +1,26 @@
+# Конфигурация деплоя ChessLens на Netlify (https://netlify.com).
+# Next.js распознаётся автоматически: OpenNext adapter ставит SSR/ISR/
+# Route Handlers на Netlify Functions без явных плагинов.
+# Переменные окружения задаются в дашборде (Site settings → Environment
+# variables): TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, NEXT_PUBLIC_BASE_URL,
+# PAYMENT_WEBHOOK_SECRET и переменные платёжного провайдера.
+
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # Триггер для next.config.ts: отключает output:"standalone" (Netlify не нужен).
+  NETLIFY = "true"
+  # Миграции применяются отдельно локально: npm run db:turso:migrate
+  # (см. README, раздел Vercel/Netlify — процедура та же).
+
+# Статика движка неизменяема — кэш на год (дублирует next.config.ts headers,
+# т.к. на Netlify заголовки из next.config применяются только к функциям).
+[[headers]]
+  for = "/engine/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# Healthcheck остаётся API-роутом Next.js: GET /api/health
