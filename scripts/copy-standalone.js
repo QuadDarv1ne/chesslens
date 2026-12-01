@@ -8,8 +8,10 @@ const root = path.resolve(__dirname, '..');
 const standalone = path.join(root, '.next', 'standalone');
 
 if (!fs.existsSync(standalone)) {
-  console.error('Не найден .next/standalone — сначала выполните next build.');
-  process.exit(1);
+  // Серверлесс-платформы (Vercel, Netlify и пр.) собирают без standalone:
+  // адаптер платформы сам упакует вывод. Это не ошибка сборки.
+  console.log('Пропущено: .next/standalone не найден (серверлесс-сборка без standalone).');
+  process.exit(0);
 }
 
 const targets = [
