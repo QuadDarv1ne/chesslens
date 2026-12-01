@@ -75,15 +75,29 @@ E2E-тесты используют изолированную SQLite-базу (
 Схема Prisma применяется миграциями (`prisma migrate deploy`), а не `db push` — изменения схемы воспроизводимы и безопасны для существующих данных:
 
 ```bash
-npm run db:deploy   # применить неприменённые миграции
+npm run db:deploy   # применить неприменённые миграции (локальный SQLite / VM-деплой)
 npm run db:status   # статус миграций
+npm run db:turso:migrate   # применить миграции к Turso (если задан TURSO_DATABASE_URL)
 ```
 
-Новая миграция создаётся локально командой `npx prisma migrate dev --name <описание>` (нужен доступ к БД); в Docker и на платформах деплоя применяется только `migrate deploy` — он никогда не сбрасывает данные.
+Новая миграция создаётся локально командой `npx prisma migrate dev --name <описание>` (нужен доступ к БД); в Docker и на платформах деплоя применяется только `migrate deploy` — он никогда не сбрасывает данные. Prisma Migrate не умеет подключаться к Turso по HTTP, поэтому для Turso миграции применяет `scripts/turso-migrate.mjs` (идемпотентно, с учётом в `_prisma_migrations`).
 
 > `build` использует `node scripts/copy-standalone.js` — работает на Windows/macOS/Linux без `cp`.
 
 ## Деплой
+
+### Vercel (серверлесс, ветка `vercel`)
+
+На серверлесс-платформах локальный SQLite-файл недоступен для записи, поэтому используется [Turso](https://turso.tech) (libSQL over HTTP, есть бесплатный tier):
+
+1. Создайте БД: `turso db create chesslens` → `turso db show chesslens` (URL) → `turso db tokens create chesslens` (токен).
+2. В Vercel задайте переменные: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `NEXT_PUBLIC_BASE_URL`, `PAYMENT_WEBHOOK_SECRET` (и провайдера оплаты при необходимости).
+3. Примените миграции один раз локально: `TURSO_DATABASE_URL=... TURSO_AUTH_TOKEN=... npm run db:turso:migrate`.
+4. `vercel --prod` или подключите репозиторий в дашборде — build-команда стандартная (`next build`).
+
+Код слоя данных универсален (`src/lib/db.ts`): есть `TURSO_DATABASE_URL` → Turso через driver adapter `@prisma/adapter-libsql`; нет → обычный SQLite-файл.
+
+### VM-платформы (Fly.io, Railway, Render)
 
 Сервис готов к деплою на три платформы — подробные пошаговые инструкции в [DEPLOY.md](DEPLOY.md):
 
