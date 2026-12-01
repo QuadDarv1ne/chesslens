@@ -6,15 +6,15 @@
 # PAYMENT_WEBHOOK_SECRET и переменные платёжного провайдера.
 
 [build]
-  command = "npm run build"
+  # Миграции Turso применяются перед сборкой: скрипт идемпотентен
+  # (учёт в _prisma_migrations) и пропускается без TURSO_DATABASE_URL.
+  command = "npm run db:turso:migrate && npm run build"
   publish = ".next"
 
 [build.environment]
   NODE_VERSION = "22"
   # Триггер для next.config.ts: отключает output:"standalone" (Netlify не нужен).
   NETLIFY = "true"
-  # Миграции применяются отдельно локально: npm run db:turso:migrate
-  # (см. README, раздел Vercel/Netlify — процедура та же).
 
 # Статика движка неизменяема — кэш на год (дублирует next.config.ts headers,
 # т.к. на Netlify заголовки из next.config применяются только к функциям).
