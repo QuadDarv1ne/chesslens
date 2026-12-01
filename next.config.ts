@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  output: "standalone",
+  // standalone — для VM-деплоя (Fly.io и пр.). На Vercel сборку ведёт
+  // собственный Next.js builder: standalone ему не нужен, отключаем по env.
+  output: process.env.VERCEL ? undefined : "standalone",
   // sharp — необязательная нативная зависимость Next.js для next/image.
   // Проект не использует next/image, а копирование нативного бинарника
   // в standalone-сборку падает на Windows. Исключаем его из трейсинга.
