@@ -32,9 +32,10 @@ export async function postWithCsrf(
 export async function deleteWithCsrf(
   request: import('@playwright/test').APIRequestContext,
   url: string,
+  data?: unknown,
 ): Promise<import('@playwright/test').APIResponse> {
   const token = await getCsrfToken(request);
-  return request.delete(url, { headers: { 'X-CSRF-Token': token } });
+  return request.delete(url, { data, headers: { 'X-CSRF-Token': token } });
 }
 
 /** Регистрирует пользователя и возвращает его email. */
