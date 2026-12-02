@@ -1,6 +1,6 @@
 // E2E: регистрация, вход, выход, /api/auth/me.
 import { test, expect } from '@playwright/test';
-import { uniqueEmail, TEST_PASSWORD, postWithCsrf } from './helpers';
+import { uniqueEmail, TEST_PASSWORD, deleteWithCsrf, postWithCsrf } from './helpers';
 
 test.describe('auth', () => {
   test('регистрация -> я авторизован -> выход', async ({ request }) => {
@@ -52,6 +52,27 @@ test.describe('auth', () => {
     expect(data.user?.email).toBe(email);
   });
 
+  test('удаление аккаунта требует пароль и завершает сессию', async ({ request }) => {
+    const email = uniqueEmail();
+    await postWithCsrf(request, '/api/auth/register', { email, password: TEST_PASSWORD });
+
+    const withoutCsrf = await request.delete('/api/auth/account', { data: { password: TEST_PASSWORD } });
+    expect(withoutCsrf.status()).toBe(403);
+
+    const wrongPassword = await deleteWithCsrf(request, '/api/auth/account', { password: 'wrong-password' });
+    expect(wrongPassword.status()).toBe(401);
+    expect((await request.get('/api/auth/me')).status()).toBe(200);
+
+    const deleted = await deleteWithCsrf(request, '/api/auth/account', { password: TEST_PASSWORD });
+    expect(deleted.ok()).toBeTruthy();
+
+    const meAfterDeletion = await request.get('/api/auth/me');
+    expect((await meAfterDeletion.json()).user).toBeNull();
+
+    const login = await postWithCsrf(request, '/api/auth/login', { email, password: TEST_PASSWORD });
+    expect(login.status()).toBe(401);
+  });
+
   test('UI: форма входа работает', async ({ page }) => {
     test.setTimeout(120_000); // dev-сервер может компилировать страницы дольше минуты
     const email = uniqueEmail();
@@ -65,5 +86,19 @@ test.describe('auth', () => {
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     // Успешный вход ведёт в кабинет.
     await page.waitForURL('**/dashboard', { timeout: 60000 });
+  });
+
+  test('UI: пользователь может удалить аккаунт', async ({ page }) => {
+    test.setTimeout(120_000);
+    const email = uniqueEmail();
+    await postWithCsrf(page.request, '/api/auth/register', { email, password: TEST_PASSWORD });
+
+    await page.goto('/dashboard');
+    await page.getByRole('button', { name: 'Удалить аккаунт', exact: true }).click();
+    await page.getByLabel('Текущий пароль').fill(TEST_PASSWORD);
+    await page.getByRole('button', { name: 'Удалить навсегда' }).click();
+
+    await page.waitForURL('**/');
+    await expect(page.getByRole('button', { name: /Войти/ })).toBeVisible();
   });
 });

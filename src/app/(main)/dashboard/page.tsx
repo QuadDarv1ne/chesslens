@@ -5,11 +5,22 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CreditCard, CheckCircle, XCircle, Loader2, ArrowLeft, RefreshCw, Swords, Trash2, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { useUserState } from '@/components/auth/user-menu';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { invalidateUser, useUserState } from '@/components/auth/user-menu';
 import { TARIFFS } from '@/lib/payments/tariffs';
 import { listGames, deleteGame, GameListItem } from '@/lib/games-client';
+import { csrfFetch } from '@/lib/csrf-client';
 import { toast } from 'sonner';
 
 interface Order {
@@ -44,6 +55,10 @@ export default function DashboardPage() {
   const [games, setGames] = useState<GameListItem[]>([]);
   const [gamesLoading, setGamesLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const loadGames = useCallback(async () => {
     try {
@@ -70,6 +85,41 @@ export default function DashboardPage() {
       setDeletingId(null);
     }
   }, []);
+
+  const handleDeleteAccount = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setDeleteError('');
+    setDeletingAccount(true);
+
+    try {
+      const response = await csrfFetch('/api/auth/account', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: deletePassword }),
+      });
+
+      if (!response.ok) {
+        const payload: unknown = await response.json().catch(() => null);
+        const message =
+          typeof payload === 'object' &&
+          payload !== null &&
+          'error' in payload &&
+          typeof payload.error === 'string'
+            ? payload.error
+            : 'Не удалось удалить аккаунт';
+        setDeleteError(message);
+        return;
+      }
+
+      invalidateUser();
+      toast.success('Аккаунт удалён');
+      router.replace('/');
+    } catch {
+      setDeleteError('Не удалось подключиться к серверу. Попробуйте ещё раз.');
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
 
   const openGame = useCallback(
     (id: string) => {
@@ -385,6 +435,91 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card className="mt-6 border-destructive/30">
+        <CardHeader>
+          <CardTitle>Удаление аккаунта</CardTitle>
+          <CardDescription>
+            Аккаунт, сохранённые партии, подписка, история платежей и все сессии будут удалены без возможности восстановления.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Dialog
+            open={deleteDialogOpen}
+            onOpenChange={(open) => {
+              setDeleteDialogOpen(open);
+              if (!open) {
+                setDeletePassword('');
+                setDeleteError('');
+              }
+            }}
+          >
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => setDeleteDialogOpen(true)}
+            >
+              <Trash2 />
+              Удалить аккаунт
+            </Button>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Удалить аккаунт навсегда?</DialogTitle>
+                <DialogDescription>
+                  Это действие нельзя отменить. Для подтверждения введите пароль от аккаунта.
+                </DialogDescription>
+              </DialogHeader>
+              <form onSubmit={handleDeleteAccount}>
+                <div className="space-y-2">
+                  <Label htmlFor="delete-account-password">Текущий пароль</Label>
+                  <Input
+                    id="delete-account-password"
+                    name="password"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={deletePassword}
+                    onChange={(event) => {
+                      setDeletePassword(event.target.value);
+                      setDeleteError('');
+                    }}
+                    aria-invalid={Boolean(deleteError)}
+                    aria-describedby={deleteError ? 'delete-account-error' : 'delete-account-password-help'}
+                  />
+                  <p id="delete-account-password-help" className="text-sm text-muted-foreground">
+                    Удаление также завершит все активные сессии.
+                  </p>
+                  {deleteError && (
+                    <p id="delete-account-error" role="alert" className="text-sm text-destructive">
+                      {deleteError}
+                    </p>
+                  )}
+                </div>
+                <DialogFooter className="mt-6">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setDeleteDialogOpen(false)}
+                    disabled={deletingAccount}
+                  >
+                    Отмена
+                  </Button>
+                  <Button type="submit" variant="destructive" disabled={deletingAccount}>
+                    {deletingAccount ? (
+                      <>
+                        <Loader2 className="animate-spin" />
+                        Удаление...
+                      </>
+                    ) : (
+                      'Удалить навсегда'
+                    )}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </CardContent>
+      </Card>
     </div>
   );
 }
