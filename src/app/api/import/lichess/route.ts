@@ -53,21 +53,14 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), 20000);
-    let res: Response;
-    try {
-      res = await fetch(
-        `https://lichess.org/api/games/user/${encodeURIComponent(username)}?max=${max}&pgnInJson=true&clocks=false&evals=false&opening=false`,
-        {
-          headers: { Accept: 'application/x-ndjson' },
-          signal: controller.signal,
-          cache: 'no-store',
-        },
-      );
-    } finally {
-      clearTimeout(t);
-    }
+    const res = await fetch(
+      `https://lichess.org/api/games/user/${encodeURIComponent(username)}?max=${max}&pgnInJson=true&clocks=false&evals=false&opening=false`,
+      {
+        headers: { Accept: 'application/x-ndjson' },
+        signal: AbortSignal.timeout(20000),
+        cache: 'no-store',
+      },
+    );
 
     if (res.status === 404) {
       return NextResponse.json({ error: `Пользователь "${username}" на lichess не найден` }, { status: 404 });
@@ -110,7 +103,11 @@ export async function GET(req: NextRequest) {
     }
     if (games.length > 0) cacheSet(cacheKey, games, 5 * 60 * 1000);
     return NextResponse.json({ games });
-  } catch {
-    return NextResponse.json({ error: 'Не удалось связаться с lichess.org' }, { status: 502 });
+  } catch (e) {
+    const error =
+      e instanceof DOMException && e.name === 'TimeoutError'
+        ? 'Lichess не ответил вовремя. Попробуйте снова.'
+        : 'Не удалось связаться с lichess.org';
+    return NextResponse.json({ error }, { status: 502 });
   }
 }
