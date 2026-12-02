@@ -75,19 +75,13 @@ export async function GET(req: NextRequest) {
   }
 
   const fetchJson = async (url: string): Promise<unknown> => {
-    const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), 20000);
-    try {
-      const res = await fetch(url, {
-        headers: { 'User-Agent': 'ChessLens/1.0 (analysis service)' },
-        signal: controller.signal,
-        cache: 'no-store',
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      return await res.json();
-    } finally {
-      clearTimeout(t);
-    }
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'ChessLens/1.0 (analysis service)' },
+      signal: AbortSignal.timeout(20000),
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(String(res.status));
+    return await res.json();
   };
 
   try {
@@ -132,7 +126,12 @@ export async function GET(req: NextRequest) {
     cacheSet(cacheKey, result, 5 * 60 * 1000);
     return NextResponse.json({ games: result });
   } catch (e) {
-    const msg = e instanceof Error && e.message === '404' ? `Пользователь "${username}" на chess.com не найден` : 'Не удалось связаться с chess.com';
+    const msg =
+      e instanceof Error && e.message === '404'
+        ? `Пользователь "${username}" на chess.com не найден`
+        : e instanceof DOMException && e.name === 'TimeoutError'
+          ? 'Chess.com не ответил вовремя. Попробуйте снова.'
+          : 'Не удалось связаться с chess.com';
     return NextResponse.json({ error: msg }, { status: 502 });
   }
 }

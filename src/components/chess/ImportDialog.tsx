@@ -182,7 +182,12 @@ function SourceImport({ source, onLoaded }: { source: 'lichess' | 'chesscom'; on
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') search();
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              const nativeEvent = e.nativeEvent;
+              if (nativeEvent.isComposing || nativeEvent.keyCode === 229) return;
+              search();
+            }
           }}
           placeholder={hint}
           className="h-9 border-border bg-panel-input text-foreground placeholder:text-muted-foreground/70"
