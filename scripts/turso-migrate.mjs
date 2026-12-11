@@ -5,11 +5,30 @@
 // Env: TURSO_DATABASE_URL, TURSO_AUTH_TOKEN.
 
 import { createClient } from '@libsql/client'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const MIGRATIONS_DIR = join(process.cwd(), 'prisma', 'migrations')
 const dryRun = process.argv.includes('--dry-run')
+
+// Локально ключи часто только в .env; на Vercel/Netlify переменные уже в process.env.
+if (!process.env.TURSO_DATABASE_URL && existsSync('.env')) {
+  for (const raw of readFileSync('.env', 'utf8').split('\n')) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const eq = line.indexOf('=')
+    if (eq === -1) continue
+    const key = line.slice(0, eq).trim()
+    let value = line.slice(eq + 1).trim()
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1)
+    }
+    if (process.env[key] === undefined || process.env[key] === '') process.env[key] = value
+  }
+}
 
 const url = process.env.TURSO_DATABASE_URL
 const authToken = process.env.TURSO_AUTH_TOKEN
@@ -19,9 +38,6 @@ if (!url) {
   console.log('[turso-migrate] TURSO_DATABASE_URL не задан — пропуск (локальный режим)')
   process.exit(0)
 }
-// libsql:// / https:// / wss:// — remote Turso; file: разрешён для локальных тестов.
-const remote = url.startsWith('libsql:') || url.startsWith('http') || url.startsWith('ws')
-
 const db = createClient({ url, authToken })
 
 async function ensureMigrationsTable() {
@@ -74,6 +90,33 @@ function splitStatements(sql) {
   return out
 }
 
+async function tableExists(name) {
+  const res = await db.execute({
+    sql: `SELECT 1 FROM sqlite_master WHERE type='table' AND name=? LIMIT 1`,
+    args: [name],
+  })
+  return res.rows.length > 0
+}
+
+async function recordMigration(name, sql) {
+  const crypto = await import('node:crypto')
+  const statements = splitStatements(sql)
+  const checksum = crypto.createHash('sha256').update(sql).digest('hex')
+  await db.execute({
+    sql: `INSERT INTO "_prisma_migrations"
+          (id, checksum, finished_at, migration_name, logs, applied_steps_count)
+          VALUES (?, ?, CURRENT_TIMESTAMP, ?, NULL, ?)`,
+    args: [crypto.randomUUID(), checksum, name, statements.length],
+  })
+}
+
+/** Если схему создавали вручную (db push), не выполняем CREATE повторно. */
+async function alreadyApplied(name) {
+  if (name === '20241231000000_init') return tableExists('User')
+  if (name === '20261130145116_add_game_model') return tableExists('Game')
+  return false
+}
+
 async function main() {
   await ensureMigrationsTable()
   const applied = await appliedMigrations()
@@ -90,27 +133,15 @@ async function main() {
   for (const name of pending) {
     const sql = readFileSync(join(MIGRATIONS_DIR, name, 'migration.sql'), 'utf8')
     const statements = splitStatements(sql)
+    if (await alreadyApplied(name)) {
+      console.log(`[turso-migrate] ${name}: таблицы уже есть — записываем в журнал без SQL`)
+      await recordMigration(name, sql)
+      continue
+    }
     console.log(`[turso-migrate] ${name}: ${statements.length} statements`)
-    // Триггеры/индексы/таблицы идемпотентны по смыслу миграций Prisma,
-    // но применяем всё равно в одном батче: атомарность libSQL batch.
     const batch = statements.map((s) => ({ sql: s, args: [] }))
     await db.batch(batch, 'write')
-    const crypto = await import('node:crypto')
-    const checksum = crypto
-      .createHash('sha256')
-      .update(sql)
-      .digest('hex')
-    await db.execute({
-      sql: `INSERT INTO "_prisma_migrations"
-            (id, checksum, finished_at, migration_name, logs, applied_steps_count)
-            VALUES (?, ?, CURRENT_TIMESTAMP, ?, NULL, ?)`,
-      args: [
-        crypto.randomUUID(),
-        checksum,
-        name,
-        statements.length,
-      ],
-    })
+    await recordMigration(name, sql)
     console.log(`[turso-migrate] ${name}: применена`)
   }
   console.log('[turso-migrate] готово')
