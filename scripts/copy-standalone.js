@@ -8,7 +8,11 @@ const root = path.resolve(__dirname, '..');
 const standalone = path.join(root, '.next', 'standalone');
 
 if (!fs.existsSync(standalone)) {
+<<<<<<< HEAD
   // Серверлесс-платформы (Netlify и пр.) собирают без standalone:
+=======
+  // Серверлесс-платформы (Vercel, Netlify и пр.) собирают без standalone:
+>>>>>>> vercel
   // адаптер платформы сам упакует вывод. Это не ошибка сборки.
   console.log('Пропущено: .next/standalone не найден (серверлесс-сборка без standalone).');
   process.exit(0);
