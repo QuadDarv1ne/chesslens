@@ -4,6 +4,7 @@
 import { create } from 'zustand';
 import { Chess } from 'chess.js';
 import { engine } from '@/lib/engine/engine';
+import { pawnEngine } from '@/lib/engine/pawn-engine';
 import {
   buildMoveMeta,
   computeSummary,
@@ -16,6 +17,21 @@ import {
 import { uciToSan } from '@/lib/chess/utils';
 
 export type EngineUiStatus = 'off' | 'loading' | 'ready' | 'analyzing';
+
+/** Доступные движки анализа: Stockfish (поиск) и Pawn (нейросеть, 1 проход). */
+export type EngineKind = 'stockfish' | 'pawn';
+
+/** Общий контракт движка для хранилища анализа. */
+interface AnalysisEngine {
+  ensureReady(): Promise<void>;
+  evalPosition(fen: string, depth: number): Promise<import('@/lib/engine/engine').EngineResult>;
+  stop(): void;
+}
+
+const ENGINES: Record<EngineKind, AnalysisEngine> = {
+  stockfish: engine,
+  pawn: pawnEngine,
+};
 
 interface AnalysisStore {
   // Данные партии
@@ -38,6 +54,7 @@ interface AnalysisStore {
   // UI-состояние
   currentPly: number; // 0 — начальная позиция, fens.length - 1 — последняя
   orientation: 'white' | 'black';
+  engineKind: EngineKind;
   engineStatus: EngineUiStatus;
   depth: number;
   analyzing: boolean;
@@ -56,6 +73,7 @@ interface AnalysisStore {
   flip: () => void;
   addMove: (from: string, to: string, promotion?: string) => boolean;
   setDepth: (d: number) => void;
+  setEngineKind: (kind: EngineKind) => void;
   startAnalysis: (depth?: number, fromPly?: number) => void;
   stopAnalysis: () => void;
   deepenCurrent: () => void;
@@ -84,6 +102,7 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
   sourcePgn: null,
   currentPly: 0,
   orientation: 'white',
+  engineKind: 'stockfish',
   engineStatus: 'off',
   depth: 12,
   analyzing: false,
@@ -263,8 +282,15 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
 
   setDepth: (d) => set({ depth: d }),
 
+  setEngineKind: (kind) => {
+    if (get().engineKind === kind) return;
+    set({ engineKind: kind });
+  },
+
   startAnalysis: (depthOverride, fromPly = 0) => {
-    const { fens, depth } = get();
+    const { fens, depth, engineKind } = get();
+    const eng = ENGINES[engineKind];
+    const engName = engineKind === 'pawn' ? 'Pawn' : 'Stockfish';
     const useDepth = depthOverride ?? depth;
     let startFrom = fromPly;
     if (depthOverride !== undefined && depthOverride !== depth) {
@@ -308,10 +334,10 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
       // Асинхронная инициализация движка.
       set({ engineStatus: 'loading' });
       try {
-        await engine.ensureReady();
+        await eng.ensureReady();
       } catch {
         if (token === runToken) {
-          set({ analyzing: false, engineStatus: 'off', error: 'Не удалось загрузить движок Stockfish' });
+          set({ analyzing: false, engineStatus: 'off', error: `Не удалось загрузить движок ${engName}` });
         }
         return;
       }
@@ -325,7 +351,7 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
           result = synth;
         } else {
           try {
-            const r = await engine.evalPosition(fens[i], useDepth);
+            const r = await eng.evalPosition(fens[i], useDepth);
             if (token !== runToken) return;
             result = {
               cp: r.cp,
@@ -366,14 +392,16 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
 
   stopAnalysis: () => {
     runToken++;
-    engine.stop();
+    ENGINES[get().engineKind].stop();
     set({ analyzing: false, engineStatus: 'ready', progressTotal: 0 });
     finishSummary(set, get);
   },
 
   deepenCurrent: () => {
-    const { fens, currentPly, analyzing, depth } = get();
+    const { fens, currentPly, analyzing, depth, engineKind } = get();
     if (analyzing) return;
+    const eng = ENGINES[engineKind];
+    const engName = engineKind === 'pawn' ? 'Pawn' : 'Stockfish';
     const token = ++runToken;
     const targetPly = currentPly;
     const deepenDepth = Math.min(depth + 4, 22);
@@ -381,10 +409,10 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
     (async () => {
       set({ engineStatus: 'loading' });
       try {
-        await engine.ensureReady();
+        await eng.ensureReady();
       } catch {
         if (token === runToken) {
-          set({ analyzing: false, engineStatus: 'off', error: 'Не удалось загрузить движок Stockfish' });
+          set({ analyzing: false, engineStatus: 'off', error: `Не удалось загрузить движок ${engName}` });
         }
         return;
       }
@@ -395,7 +423,7 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
         result = synth;
       } else {
         try {
-          const r = await engine.evalPosition(fens[targetPly], deepenDepth);
+          const r = await eng.evalPosition(fens[targetPly], deepenDepth);
           if (token !== runToken) return;
           result = {
             cp: r.cp,

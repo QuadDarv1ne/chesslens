@@ -212,7 +212,7 @@ function buildComment(args: {
     case 'brilliant':
       return `Бриллиант! Жертва материала (~${formatPawns(args.severity)} п.), которая сохраняет решающий перевес (после хода ${evalStr(evalAfter, mover)}). Движок подтверждает: это сильнейший ход в позиции.`;
     case 'best':
-      return `Лучший ход по оценке Stockfish 19. Оценка после хода: ${evalStr(evalAfter, mover)}.`;
+      return `Лучший ход по оценке движка. Оценка после хода: ${evalStr(evalAfter, mover)}.`;
     case 'excellent':
       return `Почти идеально: потери всего ${loss} п. перевеса.${bestPart}`;
     case 'good':

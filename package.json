@@ -10,7 +10,8 @@
   },
   "scripts": {
     "dev": "next dev -p 3000",
-    "build": "next build && node scripts/copy-standalone.js",
+    "build": "node scripts/build-pawn-worker.js && next build && node scripts/copy-standalone.js",
+    "build:worker": "node scripts/build-pawn-worker.js",
     "postinstall": "prisma generate || true",
     "start": "node scripts/start.js",
     "start:standalone": "node .next/standalone/server.js",
