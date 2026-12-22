@@ -110,9 +110,25 @@ async function recordMigration(name, sql) {
   })
 }
 
-/** Если схему создавали вручную (db push), не выполняем CREATE повторно. */
+/**
+ * Если схему создавали вручную (db push), не выполняем CREATE повторно.
+ * Baseline считается полным, только когда есть ВСЕ ключевые таблицы миграции:
+ * чужая БД с совпадающими именами части таблиц (например, общая User от другого
+ * проекта) раньше помечала init применённым и молча пропускала создание
+ * Subscription/PaymentOrder/Session — прод падал на register (P2010).
+ */
+const INIT_TABLES = ['User', 'Session', 'Subscription', 'PaymentOrder', 'PaymentWebhookEvent']
+
 async function alreadyApplied(name) {
-  if (name === '20241231000000_init') return tableExists('User')
+  if (name === '20241231000000_init') {
+    const checks = await Promise.all(INIT_TABLES.map((t) => tableExists(t)))
+    const missing = INIT_TABLES.filter((_, i) => !checks[i])
+    if (missing.length > 0) {
+      console.log(`[turso-migrate] init: отсутствуют таблицы ${missing.join(', ')} — применяем SQL`)
+      return false
+    }
+    return true
+  }
   if (name === '20261130145116_add_game_model') return tableExists('Game')
   return false
 }
@@ -120,6 +136,23 @@ async function alreadyApplied(name) {
 async function main() {
   await ensureMigrationsTable()
   const applied = await appliedMigrations()
+
+  // Самопроверка журнала: init может быть записан как applied, но таблицы не созданы
+  // (ранний baseline сверял только User, который мог принадлежать чужой схеме на общей БД).
+  // В этом случае убираем init из applied, чтобы миграция применилась заново.
+  if (applied.has('20241231000000_init') && process.env.TURSO_MIGRATE_TRUST_JOURNAL !== '1') {
+    const checks = await Promise.all(INIT_TABLES.map((t) => tableExists(t)))
+    const missing = INIT_TABLES.filter((_, i) => !checks[i])
+    if (missing.length > 0) {
+      console.log(`[turso-migrate] init помечен применённым, но нет таблиц ${missing.join(', ')} — переустанавливаем`)
+      await db.execute({
+        sql: `DELETE FROM "_prisma_migrations" WHERE migration_name = ?`,
+        args: ['20241231000000_init'],
+      })
+      applied.delete('20241231000000_init')
+    }
+  }
+
   const pending = listMigrations().filter((name) => !applied.has(name))
 
   if (pending.length === 0) {
@@ -139,7 +172,15 @@ async function main() {
       continue
     }
     console.log(`[turso-migrate] ${name}: ${statements.length} statements`)
-    const batch = statements.map((s) => ({ sql: s, args: [] }))
+    // CREATE переписываем в CREATE IF NOT EXISTS: часть таблиц/индексов может уже
+    // быть (общая БД с чужими таблицами) — их не трогаем, недостающие досоздаём.
+    const batch = statements
+      .map((s) =>
+        s
+          .replace(/^\s*CREATE TABLE\s+"?(\w+)"?\s*\(/i, 'CREATE TABLE IF NOT EXISTS "$1" (')
+          .replace(/^\s*CREATE (UNIQUE )?INDEX\s+"?(\w+)"?\s+/i, 'CREATE $1INDEX IF NOT EXISTS "$2" '),
+      )
+      .map((s) => ({ sql: s, args: [] }))
     await db.batch(batch, 'write')
     await recordMigration(name, sql)
     console.log(`[turso-migrate] ${name}: применена`)

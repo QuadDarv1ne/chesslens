@@ -10,6 +10,7 @@ const baseURL = `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: './e2e/global-setup.cjs',
   fullyParallel: false, // общая тестовая БД — гоняем последовательно
   forbidOnly: !!process.env.CI,
   // 1 ретрай и локально: холодная dev-компиляция Next иногда перезагружает
@@ -24,19 +25,33 @@ export default defineConfig({
     locale: 'ru-RU',
   },
   webServer: {
-    // Сначала применяем миграции к тестовой БД, затем стартуем dev-сервер.
-    command: `npx prisma migrate deploy && npx next dev -p ${PORT}`,
+    // Dev-сервер; схему тестовой БД пересоздаёт globalSetup (global-setup.cjs).
+    command: `npx next dev -p ${PORT}`,
     url: `${baseURL}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
     env: {
       // Изолированная тестовая БД, чтобы тесты не трогали db/custom.db.
       DATABASE_URL: process.env.E2E_DATABASE_URL ?? 'file:../db/e2e-test.db',
+      // Гарантированно отключаем Turso: иначе .env пробрасывает TURSO_* и
+      // db.ts выбирает продовую Turso вместо изолированного SQLite-файла
+      // (тестовые пользователи записывались в боевую базу).
+      TURSO_DATABASE_URL: '',
+      TURSO_AUTH_TOKEN: '',
       PAYMENT_WEBHOOK_SECRET: 'e2e-test-webhook-secret',
       // Лимиты запросов в тестах отключены: тесты регистрируют много пользователей.
       E2E_NO_RATE_LIMIT: '1',
       NODE_ENV: '',
     },
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    // Прогрев: компилирует страницы до основных тестов (см. e2e/warmup.spec.ts).
+    { name: 'setup', testMatch: /warmup\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'chromium',
+      testIgnore: /warmup\.spec\.ts/,
+      dependencies: ['setup'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
 });
