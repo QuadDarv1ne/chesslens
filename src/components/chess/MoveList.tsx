@@ -2,13 +2,13 @@
 
 // Список ходов с иконками классификации (как в известных сервисах анализа).
 import { useEffect, useMemo, useRef } from 'react';
-import { BookOpen, Copy } from 'lucide-react';
+import { BookOpen, Copy, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAnalysisStore } from '@/lib/store';
 import { Classification } from '@/lib/chess/analysis';
 import { useClassificationMeta } from '@/lib/theme';
 import { parseFenMeta } from '@/lib/chess/utils';
-import { buildPgn } from '@/lib/chess/pgn';
+import { buildPgn, pgnFileName } from '@/lib/chess/pgn';
 
 function ClassBadge({ cls }: { cls: Classification }) {
   const metaMap = useClassificationMeta();
@@ -41,6 +41,21 @@ export function MoveList() {
       () => toast.success('PGN скопирован в буфер обмена'),
       () => toast.error('Не удалось скопировать PGN'),
     );
+  };
+
+  // Скачивание PGN файлом: имя собирается из игроков и даты партии.
+  const downloadPgn = () => {
+    const pgn = buildPgn({ fens, sans, headers, analyses, moveMeta });
+    const blob = new Blob([pgn], { type: 'application/x-chess-pgn;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = pgnFileName(headers);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast.success('PGN сохранён в файл');
   };
 
   const listRef = useRef<HTMLDivElement>(null);
@@ -130,6 +145,14 @@ export function MoveList() {
             title="Копировать PGN с оценками и метками анализа"
           >
             <Copy className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={downloadPgn}
+            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            aria-label="Скачать PGN"
+            title="Скачать PGN файлом"
+          >
+            <Download className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>

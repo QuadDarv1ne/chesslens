@@ -141,6 +141,26 @@ try {
     check('pgn: round-trip через chess.js', c.history().join(' ') === 'e4 e5');
   }
 
+  // 8. Имя файла PGN: игроки и дата, опасные символы вычищаются.
+  {
+    const { pgnFileName } = require(path.join(outDir, 'pgn.js'));
+    check(
+      'pgnFileName: игроки и дата',
+      pgnFileName({ White: 'Иван', Black: 'Пётр', Date: '1851.06.21' }) === '1851-06-21 Иван - Пётр.pgn',
+      pgnFileName({ White: 'Иван', Black: 'Пётр', Date: '1851.06.21' }),
+    );
+    check(
+      'pgnFileName: без заголовков',
+      pgnFileName({}).endsWith('chesslens-game.pgn'),
+      pgnFileName({}),
+    );
+    check(
+      'pgnFileName: опасные символы вычищены',
+      !/[\\/:*?"<>|]/.test(pgnFileName({ White: 'a/b:c*', Black: 'd?e' })),
+      pgnFileName({ White: 'a/b:c*', Black: 'd?e' }),
+    );
+  }
+
   console.log(`\nИтог: ${pass} ok, ${fail} fail`);
   process.exitCode = fail ? 1 : 0;
 } finally {

@@ -280,7 +280,21 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
     return true;
   },
 
-  setDepth: (d) => set({ depth: d }),
+  setDepth: (d) => {
+    const state = get();
+    if (state.depth === d) return;
+    // Для нейросети глубина не применяется — просто запоминаем значение.
+    if (state.engineKind === 'pawn') {
+      set({ depth: d });
+      return;
+    }
+    // Если партия уже проанализирована (или анализ шёл), оценки получены на
+    // старой глубине — пересчитываем партию на новой, чтобы на экране не
+    // оставались данные с прежней глубины.
+    const wasAnalyzed = state.analyzing || state.analyses.some(Boolean);
+    set({ depth: d });
+    if (wasAnalyzed) get().startAnalysis(d);
+  },
 
   setEngineKind: (kind) => {
     const state = get();

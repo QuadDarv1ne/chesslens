@@ -115,7 +115,16 @@ export function EnginePanel() {
       {/* Управление */}
       <div className="flex flex-wrap items-center gap-2">
         {!isPawn ? (
-          <Select value={String(depth)} onValueChange={(v) => setDepth(parseInt(v, 10))}>
+          <Select
+            value={String(depth)}
+            onValueChange={(v) => {
+              const next = parseInt(v, 10);
+              if (next === depth) return;
+              setDepth(next);
+              const recounting = useAnalysisStore.getState().analyzing;
+              toast.success(`Глубина анализа: ${next}${recounting ? ' — пересчитываю партию' : ''}`);
+            }}
+          >
             <SelectTrigger className="h-9 w-[130px] border-border bg-panel-input text-foreground/90" aria-label="Глубина анализа">
               <SelectValue />
             </SelectTrigger>

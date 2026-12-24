@@ -38,6 +38,17 @@ function evalComment(e: PlyEval | undefined): string | null {
   return `[%eval ${(e.cp / 100).toFixed(2)}]`;
 }
 
+/** Безопасное имя файла для скачивания PGN: «Белые - Чёрные.pgn» (или с датой). */
+export function pgnFileName(headers: Record<string, string>): string {
+  const clean = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim().slice(0, 60);
+  const white = clean(headers.White && headers.White !== '?' ? headers.White : '');
+  const black = clean(headers.Black && headers.Black !== '?' ? headers.Black : '');
+  const date = (headers.Date ?? '').replace(/\./g, '-').replace(/\?/g, '').trim();
+  const parts = [white, black].filter(Boolean);
+  const base = parts.length ? parts.join(' - ') : 'chesslens-game';
+  return `${date ? `${date} ` : ''}${base}.pgn`;
+}
+
 /** Собирает PGN текущей партии (заголовки + ходы + оценки, если анализ есть). */
 export function buildPgn(input: PgnExportInput): string {
   const { fens, sans, headers, analyses, moveMeta } = input;
