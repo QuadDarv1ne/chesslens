@@ -283,8 +283,28 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
   setDepth: (d) => set({ depth: d }),
 
   setEngineKind: (kind) => {
-    if (get().engineKind === kind) return;
-    set({ engineKind: kind });
+    const state = get();
+    if (state.engineKind === kind) return;
+    // Отменяем текущий анализ и останавливаем старый движок: его результаты
+    // больше не должны попадать в состояние, где выбран другой движок.
+    runToken++;
+    ENGINES[state.engineKind].stop();
+    // Была ли партия уже проанализирована (или анализ шёл) — тогда после
+    // переключения нужно пересчитать её новым движком, иначе на экране
+    // останутся оценки предыдущего движка.
+    const wasAnalyzed = state.analyzing || state.analyses.some(Boolean);
+    set({
+      engineKind: kind,
+      analyzing: false,
+      engineStatus: 'off',
+      progressDone: 0,
+      progressTotal: 0,
+      analyses: new Array(state.fens.length).fill(undefined),
+      moveMeta: new Array(state.sans.length).fill(undefined),
+      summary: null,
+      error: null,
+    });
+    if (wasAnalyzed) get().startAnalysis();
   },
 
   startAnalysis: (depthOverride, fromPly = 0) => {
