@@ -86,12 +86,12 @@ export function buildPgn(input: PgnExportInput): string {
   }
 
   // Текст ходов: «номер. ход», «номер... ход» для старта с чёрных, NAG и eval.
-  const { isWhitePly, moveNo } = parseFenMeta(fens);
+  const { isWhitePly, moveNo, startTurn } = parseFenMeta(fens);
   const tokens: string[] = [];
   for (let p = 1; p <= sans.length; p++) {
     let tok = '';
     if (isWhitePly(p)) tok += `${moveNo(p)}. `;
-    else if (p === 1) tok += `${moveNo(p)}... `;
+    else if (p === 1 && startTurn === 'b') tok += `${moveNo(p)}... `;
     tok += sans[p - 1];
     const meta = moveMeta[p - 1];
     if (meta && NAG[meta.classification]) tok += ` ${NAG[meta.classification]}`;
