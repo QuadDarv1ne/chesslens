@@ -70,6 +70,8 @@ interface AnalysisStore {
   goToStart: () => void;
   goToEnd: () => void;
   step: (delta: number) => void;
+  /** Переход к следующей/предыдущей значимой ошибке (зевок, ошибка, упущенный мат, бриллиант). */
+  jumpToMistake: (dir: 1 | -1) => void;
   flip: () => void;
   addMove: (from: string, to: string, promotion?: string) => boolean;
   setDepth: (d: number) => void;
@@ -224,6 +226,21 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
     const { currentPly, fens } = get();
     const next = Math.max(0, Math.min(fens.length - 1, currentPly + delta));
     set({ currentPly: next });
+  },
+  jumpToMistake: (dir) => {
+    const { currentPly, moveMeta, sans } = get();
+    // Значимые события: те же, что отмечаются точками на графике оценки.
+    const marked = (i: number) => {
+      const c = moveMeta[i]?.classification;
+      return c === 'blunder' || c === 'mistake' || c === 'miss' || c === 'brilliant';
+    };
+    // Текущая позиция соответствует полуходу currentPly (ходу № currentPly).
+    for (let p = currentPly + dir; p >= 1 && p <= sans.length; p += dir) {
+      if (marked(p - 1)) {
+        set({ currentPly: p });
+        return;
+      }
+    }
   },
   flip: () => set({ orientation: get().orientation === 'white' ? 'black' : 'white' }),
 

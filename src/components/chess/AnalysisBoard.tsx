@@ -13,6 +13,7 @@ import {
   FlipHorizontal2,
   Copy,
   X,
+  TriangleAlert,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAnalysisStore } from '@/lib/store';
@@ -69,11 +70,25 @@ export function AnalysisBoard() {
   const sansCount = useAnalysisStore((s) => s.sans.length);
   const currentPly = useAnalysisStore((s) => s.currentPly);
   const orientation = useAnalysisStore((s) => s.orientation);
+  const moveMeta = useAnalysisStore((s) => s.moveMeta);
   const step = useAnalysisStore((s) => s.step);
   const goToStart = useAnalysisStore((s) => s.goToStart);
   const goToEnd = useAnalysisStore((s) => s.goToEnd);
   const flip = useAnalysisStore((s) => s.flip);
   const addMove = useAnalysisStore((s) => s.addMove);
+  const jumpToMistake = useAnalysisStore((s) => s.jumpToMistake);
+
+  // Номера полуходов (1-based), которые отмечаются как значимые события.
+  const mistakePlies = useMemo(() => {
+    const out: number[] = [];
+    for (let i = 0; i < moveMeta.length; i++) {
+      const c = moveMeta[i]?.classification;
+      if (c === 'blunder' || c === 'mistake' || c === 'miss' || c === 'brilliant') out.push(i + 1);
+    }
+    return out;
+  }, [moveMeta]);
+  const prevMistakeDisabled = !mistakePlies.some((p) => p < currentPly);
+  const nextMistakeDisabled = !mistakePlies.some((p) => p > currentPly);
 
   const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string; ply: number } | null>(null);
   // Выделение привязано к номеру позиции: при смене хода оно автоматически сбрасывается,
@@ -333,6 +348,28 @@ export function AnalysisBoard() {
           <Button variant="ghost" size="icon" onClick={goToEnd} disabled={currentPly >= fens.length - 1} aria-label="В конец" title="В конец (End)">
             <ChevronLast className="h-4 w-4" />
           </Button>
+          <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => jumpToMistake(-1)}
+            disabled={prevMistakeDisabled}
+            aria-label="Предыдущая ошибка"
+            title={`Предыдущая ошибка (Shift+←)${mistakePlies.length ? ` — всего ${mistakePlies.length}` : ''}`}
+          >
+            <TriangleAlert className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => jumpToMistake(1)}
+            disabled={nextMistakeDisabled}
+            aria-label="Следующая ошибка"
+            title={`Следующая ошибка (Shift+→)${mistakePlies.length ? ` — всего ${mistakePlies.length}` : ''}`}
+          >
+            <TriangleAlert className="h-4 w-4" />
+          </Button>
+          <span className="mx-1 h-5 w-px bg-border" aria-hidden />
           <Button variant="ghost" size="icon" onClick={flip} aria-label="Перевернуть доску" title="Перевернуть доску">
             <FlipHorizontal2 className="h-4 w-4" />
           </Button>

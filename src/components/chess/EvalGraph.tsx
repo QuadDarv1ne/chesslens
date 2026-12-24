@@ -145,6 +145,8 @@ export function EvalGraph() {
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+          // Shift+стрелка — переход к ошибкам, его обрабатывает глобальный обработчик.
+          if (e.shiftKey) return;
           // Останавливаем всплытие: иначе глобальный обработчик в page.tsx
           // сработает следом и сдвинет позицию ещё на один ход.
           e.preventDefault();

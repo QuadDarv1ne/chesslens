@@ -96,7 +96,13 @@ export default function Home() {
       // он сам обработает стрелки и остановит всплытие.
       if (e.defaultPrevented) return;
       const store = useAnalysisStore.getState();
-      if (e.key === 'ArrowLeft') {
+      if (e.key === 'ArrowLeft' && e.shiftKey) {
+        e.preventDefault();
+        store.jumpToMistake(-1);
+      } else if (e.key === 'ArrowRight' && e.shiftKey) {
+        e.preventDefault();
+        store.jumpToMistake(1);
+      } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         store.step(-1);
       } else if (e.key === 'ArrowRight') {
@@ -221,7 +227,7 @@ export default function Home() {
           <div className="rounded-xl border border-border bg-panel p-3.5">
             <p className="text-xs font-semibold text-foreground/90">Клавиатура</p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              ← → — по ходам, Home/End — начало/конец партии, F — перевернуть доску. Можно тянуть фигуры и продолжить партию с любой позиции.
+              ← → — по ходам, Shift+←/→ — по ошибкам (зевки, ошибки, упущенные маты, бриллианты), Home/End — начало/конец партии, F — перевернуть доску. Можно тянуть фигуры и продолжить партию с любой позиции.
             </p>
           </div>
           <div className="rounded-xl border border-border bg-panel p-3.5">
