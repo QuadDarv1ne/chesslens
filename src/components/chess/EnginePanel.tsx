@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAnalysisStore } from '@/lib/store';
 import { formatEval } from '@/lib/chess/analysis';
+import { toast } from 'sonner';
 
 const DEPTHS = [10, 12, 14, 16, 18];
 
@@ -54,7 +55,15 @@ export function EnginePanel() {
 
       {/* Выбор движка */}
       <div className="mb-3">
-        <Select value={engineKind} onValueChange={(v) => setEngineKind(v === 'pawn' ? 'pawn' : 'stockfish')}>
+        <Select
+          value={engineKind}
+          onValueChange={(v) => {
+            const kind = v === 'pawn' ? 'pawn' : 'stockfish';
+            if (kind === engineKind) return;
+            setEngineKind(kind);
+            toast.success(kind === 'pawn' ? 'Движок переключён на Pawn (нейросеть)' : 'Движок переключён на Stockfish 19');
+          }}
+        >
           <SelectTrigger className="h-9 w-full border-border bg-panel-input text-foreground/90" aria-label="Движок анализа">
             <SelectValue />
           </SelectTrigger>

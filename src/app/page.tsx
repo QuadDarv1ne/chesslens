@@ -37,6 +37,8 @@ export default function Home() {
   const loadFromPgn = useAnalysisStore((s) => s.loadFromPgn);
   const error = useAnalysisStore((s) => s.error);
   const clearError = useAnalysisStore((s) => s.clearError);
+  const engineKind = useAnalysisStore((s) => s.engineKind);
+  const isPawn = engineKind === 'pawn';
   const sampleLoaded = useRef(false);
   const { user } = useUserState();
 
@@ -164,7 +166,7 @@ export default function Home() {
               <span className="hidden text-[11px] leading-tight text-muted-foreground sm:block">анализ шахматных партий</span>
             </div>
             <span className="ml-2 hidden rounded-full border border-emerald-600/30 bg-emerald-600/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 night:text-emerald-400 sm:inline">
-              Stockfish 19 · WASM · в браузере
+              {isPawn ? 'Pawn · нейросеть · в браузере' : 'Stockfish 19 · WASM · в браузере'}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -235,7 +237,11 @@ export default function Home() {
       <footer className="mt-auto border-t border-border">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-3 py-3 text-xs text-muted-foreground/80 sm:px-4">
           <span>ChessLens — разбор партий словами, а не только стрелками. Вдохновлено сервисами анализа ArslanovChess, lichess и chess.com.</span>
-          <span>Движок Stockfish 19 работает локально в вашем браузере через WebAssembly.</span>
+          <span>
+            {isPawn
+              ? 'Движок Pawn (нейросеть) работает локально в вашем браузере.'
+              : 'Движок Stockfish 19 работает локально в вашем браузере через WebAssembly.'}
+          </span>
         </div>
       </footer>
 
