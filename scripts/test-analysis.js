@@ -11,11 +11,13 @@ const outDir = path.join(root, '.test-build');
 
 try {
   execSync(
-    `npx tsc src/lib/chess/analysis.ts src/lib/chess/openings.ts --outDir "${outDir}" --module commonjs --target ES2020 --esModuleInterop --skipLibCheck --moduleResolution node --strict false`,
+    `npx tsc src/lib/chess/analysis.ts src/lib/chess/openings.ts src/lib/chess/pgn.ts --outDir "${outDir}" --module commonjs --target ES2020 --esModuleInterop --skipLibCheck --moduleResolution node --strict false`,
     { cwd: root, stdio: 'inherit' },
   );
 
   const { buildMoveMeta } = require(path.join(outDir, 'analysis.js'));
+  const { buildPgn } = require(path.join(outDir, 'pgn.js'));
+  const { Chess } = require('chess.js');
 
   let pass = 0;
   let fail = 0;
@@ -69,6 +71,74 @@ try {
     ];
     const meta = buildMoveMeta({ fens, sans: ['Ra8#'], analyses, ply: 1, opening: null });
     check('мат реализован (не miss)', meta && meta.classification !== 'miss', meta && meta.classification);
+  }
+
+  // 4. PGN-экспорт: стандартная партия (заголовки, ходы, результат).
+  {
+    const fens = [
+      'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+      'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
+      'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2',
+    ];
+    const pgn = buildPgn({
+      fens,
+      sans: ['e4', 'e5', 'Nf3'],
+      headers: { White: 'Иван', Black: 'Пётр', Result: '1-0' },
+      analyses: [],
+      moveMeta: [],
+    });
+    check('pgn: заголовки и ходы', pgn.includes('[White "Иван"]') && pgn.includes('1. e4 e5 2. Nf3 1-0'));
+    check('pgn: Result берётся из headers', pgn.includes('[Result "1-0"]'));
+  }
+
+  // 5. PGN-экспорт: FEN-старт с чёрных (SetUp/FEN, «2... Nf3» — ход №2 по FEN).
+  {
+    const fen = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2';
+    const pgn = buildPgn({
+      fens: [fen, 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2'],
+      sans: ['Nf3'],
+      headers: {},
+      analyses: [],
+      moveMeta: [],
+    });
+    check('pgn: FEN-старт — SetUp/FEN и «2... Nf3»', pgn.includes('[SetUp "1"]') && pgn.includes('[FEN "') && pgn.includes('2... Nf3'));
+  }
+
+  // 6. PGN-экспорт: eval-комментарии и NAG-метки (blunder → $4, [%eval #3]).
+  //    Оценка в комментарии относится к позиции ПОСЛЕ хода: analyses[p].
+  {
+    const fens = [
+      'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+      'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
+    ];
+    const analyses = [
+      undefined,
+      { cp: 24, mate: null, bestUci: 'e2e4', pvUci: [], pvSan: [], depth: 10, nodes: 1, timeMs: 1 },
+      { cp: null, mate: 3, bestUci: null, pvUci: [], pvSan: [], depth: 10, nodes: 1, timeMs: 1 },
+    ];
+    const moveMeta = [
+      { classification: 'blunder', winLoss: 20, cpLoss: 200, comment: '', bestSan: null, accuracy: 40 },
+      undefined,
+    ];
+    const pgn = buildPgn({ fens, sans: ['e4', 'e5'], headers: {}, analyses, moveMeta });
+    check('pgn: eval-комментарий cp', pgn.includes('{ [%eval 0.24] }'));
+    check('pgn: eval-комментарий мат', pgn.includes('{ [%eval #3] }'));
+    check('pgn: NAG blunder $4', pgn.includes('$4'));
+  }
+
+  // 7. Round-trip: сгенерированный PGN парсится chess.js и даёт те же ходы.
+  {
+    const fens = [
+      'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+      'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
+    ];
+    const pgn = buildPgn({ fens, sans: ['e4', 'e5'], headers: { Result: '*' }, analyses: [], moveMeta: [] });
+    const c = new Chess();
+    c.loadPgn(pgn);
+    check('pgn: round-trip через chess.js', c.history().join(' ') === 'e4 e5');
   }
 
   console.log(`\nИтог: ${pass} ok, ${fail} fail`);

@@ -2,11 +2,13 @@
 
 // Список ходов с иконками классификации (как в известных сервисах анализа).
 import { useEffect, useMemo, useRef } from 'react';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, Copy } from 'lucide-react';
+import { toast } from 'sonner';
 import { useAnalysisStore } from '@/lib/store';
 import { Classification } from '@/lib/chess/analysis';
 import { useClassificationMeta } from '@/lib/theme';
 import { parseFenMeta } from '@/lib/chess/utils';
+import { buildPgn } from '@/lib/chess/pgn';
 
 function ClassBadge({ cls }: { cls: Classification }) {
   const metaMap = useClassificationMeta();
@@ -26,10 +28,20 @@ export function MoveList() {
   const sans = useAnalysisStore((s) => s.sans);
   const fens = useAnalysisStore((s) => s.fens);
   const moveMeta = useAnalysisStore((s) => s.moveMeta);
+  const analyses = useAnalysisStore((s) => s.analyses);
   const currentPly = useAnalysisStore((s) => s.currentPly);
   const headers = useAnalysisStore((s) => s.headers);
   const opening = useAnalysisStore((s) => s.opening);
   const goTo = useAnalysisStore((s) => s.goTo);
+
+  // Копирование PGN текущей партии: заголовки, ходы, оценки и NAG-метки анализа.
+  const copyPgn = () => {
+    const pgn = buildPgn({ fens, sans, headers, analyses, moveMeta });
+    navigator.clipboard.writeText(pgn).then(
+      () => toast.success('PGN скопирован в буфер обмена'),
+      () => toast.error('Не удалось скопировать PGN'),
+    );
+  };
 
   const listRef = useRef<HTMLDivElement>(null);
   const currentRef = useRef<HTMLButtonElement>(null);
@@ -111,6 +123,14 @@ export function MoveList() {
           {resultLabel ? (
             <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-muted-foreground">{resultLabel}</span>
           ) : null}
+          <button
+            onClick={copyPgn}
+            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            aria-label="Копировать PGN"
+            title="Копировать PGN с оценками и метками анализа"
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
       <div ref={listRef} className="scroll-slim max-h-[300px] overflow-y-auto p-2">
