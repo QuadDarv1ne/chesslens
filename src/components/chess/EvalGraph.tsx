@@ -5,17 +5,23 @@ import { useMemo, useRef, useState } from 'react';
 import { useAnalysisStore } from '@/lib/store';
 import { evalToWin, formatEval } from '@/lib/chess/analysis';
 import { parseFenMeta } from '@/lib/chess/utils';
+import { useClassificationMeta } from '@/lib/theme';
 
 const W = 600;
 const H = 130;
 const MID = H / 2;
 
+/** Классификации, которые отмечаем точками на графике (значимые события партии). */
+const MARKED = new Set(['brilliant', 'mistake', 'blunder', 'miss']);
+
 export function EvalGraph() {
   const analyses = useAnalysisStore((s) => s.analyses);
   const fens = useAnalysisStore((s) => s.fens);
   const sans = useAnalysisStore((s) => s.sans);
+  const moveMeta = useAnalysisStore((s) => s.moveMeta);
   const currentPly = useAnalysisStore((s) => s.currentPly);
   const goTo = useAnalysisStore((s) => s.goTo);
+  const metaMap = useClassificationMeta();
   const svgRef = useRef<SVGSVGElement>(null);
   const [hoverPly, setHoverPly] = useState<number | null>(null);
 
@@ -67,6 +73,20 @@ export function EvalGraph() {
     if (d) parts.push(d);
     return parts.join(' ');
   }, [points]);
+
+  // Точки значимых событий (зевок, ошибка, упущенный мат, бриллиант) поверх кривой.
+  const markers = useMemo(() => {
+    const out: { ply: number; x: number; y: number; color: string; label: string }[] = [];
+    for (let p = 1; p <= sans.length; p++) {
+      const meta = moveMeta[p - 1];
+      if (!meta || !MARKED.has(meta.classification)) continue;
+      const pt = points[p];
+      if (!pt || !pt.defined) continue;
+      const m = metaMap[meta.classification];
+      out.push({ ply: p, x: pt.x, y: pt.y, color: m.color, label: `${m.label}: ${sans[p - 1]}` });
+    }
+    return out;
+  }, [points, sans, moveMeta, metaMap]);
 
   const plyFromEvent = (clientX: number) => {
     const rect = svgRef.current?.getBoundingClientRect();
@@ -148,6 +168,20 @@ export function EvalGraph() {
             ))}
             {/* кривая */}
             <path d={linePath} fill="none" stroke="#10b981" strokeWidth={2} />
+            {/* значимые события: зевок, ошибка, упущенный мат, бриллиант */}
+            {markers.map((m) => (
+              <g key={m.ply}>
+                <circle
+                  cx={m.x}
+                  cy={m.y}
+                  r={3.5}
+                  fill={m.color}
+                  style={{ stroke: 'var(--panel-soft)' }}
+                  strokeWidth={1.5}
+                />
+                <title>{m.label}</title>
+              </g>
+            ))}
             {/* текущая позиция */}
             {markerPoint ? (
               <>
@@ -164,6 +198,7 @@ export function EvalGraph() {
       </div>
       <div className="mt-1.5 flex justify-between text-[10px] text-muted-foreground/70">
         <span>▲ перевес белых</span>
+        <span>точки — ошибки, зевки и бриллианты</span>
         <span>▼ перевес чёрных</span>
       </div>
     </div>
